@@ -1,0 +1,24 @@
+{
+  "name": "@injurkx/interview-hypr-assistant-core",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "--------------------------------<    DEV    >--------------------------------": "",
+    "dev": "bun src/index.ts --watch",
+    "start": "bun src/index.ts",
+    "--------------------------------<   UTILS   >---------------------------------": "",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "9.1.0",
+    "@types/bun": "latest",
+    "@types/vosk": "^0.3.1",
+    "eslint": "^10.7.0",
+    "eslint-plugin-format": "2.0.1",
+    "jiti": "^2.7.0",
+    "typescript": "~5.7.0"
+  }
+}

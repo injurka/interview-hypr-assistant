@@ -1,0 +1,24 @@
+{
+	"folders": [
+		{
+			"name": "interview-hypr-assistant",
+			"path": "."
+		},
+		{
+			"name": "core",
+			"path": "apps/core"
+		},
+		{
+			"name": "resources",
+			"path": "apps/resources"
+		},
+		{
+			"name": "client",
+			"path": "apps/client"
+		},
+		{
+			"name": "ui",
+			"path": "apps/ui"
+		},
+	]
+}

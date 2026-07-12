@@ -1,0 +1,17 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./apps/core"
+    },
+    {
+      "path": "./apps/ui"
+    },
+    {
+      "path": "./apps/resources"
+    },
+    {
+      "path": "./apps/client"
+    }
+  ]
+}

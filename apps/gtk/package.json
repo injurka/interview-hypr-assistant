@@ -1,0 +1,25 @@
+{
+  "name": "@injurkx/interview-hypr-assistant-gtk",
+  "type": "module",
+  "scripts": {
+    "--------------------------------<    DEV    >--------------------------------": "",
+    "dev": "bun run build && ./dist/interview-hypr-ui.js",
+    "--------------------------------<   BUILD   >--------------------------------": "",
+    "build": "mkdir -p dist && ags bundle app.ts dist/interview-hypr-ui.js && chmod +x dist/interview-hypr-ui.js",
+    "--------------------------------<   UTILS   >---------------------------------": "",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "ags": "github:Aylur/ags",
+    "gnim": "github:Aylur/gnim"
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "9.1.0",
+    "eslint": "^10.7.0",
+    "eslint-plugin-format": "2.0.1",
+    "jiti": "^2.7.0",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,32 @@
+@use 'sass:map';
+
+html {
+  padding: 0;
+  margin: 0;
+  border: none;
+  font-size: 17px;
+  min-height: 100%; 
+  
+  @include media-down(md) {
+    font-size: 14px;
+  }
+}
+
+body {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background-color: var(--bg-primary-color);
+  color: var(--fg-primary-color);
+}
+
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  font-family: 'Maple Mono', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+

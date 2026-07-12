@@ -1,0 +1,144 @@
+window.AssistantWindow {
+  background: transparent;
+}
+
+.assistant-box {
+  background: rgba(20, 20, 30, 0.8);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 16px 28px;
+  transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  &.listening {
+    border-color: rgba(137, 180, 250, 0.9);
+  }
+
+  &.thinking {
+    border-color: rgba(249, 226, 175, 0.9);
+  }
+
+  &.success {
+    border-color: rgba(166, 227, 161, 0.9);
+  }
+
+  &.error {
+    border-color: rgba(243, 139, 168, 0.9);
+  }
+}
+
+.status-icon {
+  color: #cdd6f4;
+  transition: all 0.3s ease;
+}
+
+.thinking .status-icon {
+  color: #f9e2af;
+}
+
+.success .status-icon {
+  color: #a6e3a1;
+}
+
+.error .status-icon {
+  color: #f38ba8;
+}
+
+.listening .status-icon {
+  color: #89b4fa;
+}
+
+.user-text-label {
+  color: #cdd6f4;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.llm-response-label {
+  color: #a6adc8;
+  font-size: 16px;
+  font-weight: 400;
+  margin-top: 2px;
+}
+
+.action-label {
+  font-size: 16px;
+  color: #a6adc8;
+}
+
+.final-response-label {
+  font-size: 18px;
+  margin-top: 4px;
+}
+
+.click-to-close-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+
+.click-to-close-btn:hover,
+.click-to-close-btn:active,
+.click-to-close-btn:focus {
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+window.DashboardWindow {
+  background-color: #1e1e2e;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #cdd6f4;
+}
+
+.title-label {
+  font-size: 20px;
+  font-weight: bold;
+  color: #89b4fa;
+  margin-bottom: 10px;
+}
+
+.logs-scroll {
+  background-color: #181825;
+  border-radius: 8px;
+  padding: 10px;
+  border: 1px solid #313244;
+}
+
+.log-entry {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.log-Interviewer {
+  color: #f9e2af;
+}
+
+.log-Assistant {
+  color: #a6e3a1;
+}
+
+entry {
+  background-color: #313244;
+  color: #cdd6f4;
+  border: 1px solid #45475a;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+button.suggested-action {
+  background-color: #89b4fa;
+  color: #11111b;
+  border-radius: 6px;
+  font-weight: bold;
+  padding: 8px 16px;
+}
+
+button.suggested-action:hover {
+  background-color: #b4befe;
+}
+
+.vertical-separator {
+  background-color: #313244;
+}

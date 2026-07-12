@@ -1,0 +1,15 @@
+{
+  "uiMode": "external",
+  "llm": {
+    "provider": "openai",
+    "apiKey": "...",
+    "apiUrl": "https://aihubmix.com/v1",
+    "model": "gpt-5.4-mini"
+  },
+  "stt": {
+    "provider": "none",
+    "apiKey": "...",
+    "apiUrl": "https://api.openai.com/v1",
+    "model": "whisper-1"
+  }
+}

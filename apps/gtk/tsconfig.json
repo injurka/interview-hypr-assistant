@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    "target": "ES2020",
+    "jsx": "react-jsx",
+    "jsxImportSource": "ags/gtk4",
+    "lib": [
+      "ES2023"
+    ],
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "gnim": ["./node_modules/gnim/src/index.ts"],
+      "gnim/*": ["./node_modules/gnim/src/*"]
+    },
+    "strict": true,
+    "strictFunctionTypes": false,
+    "skipLibCheck": true
+  }
+}

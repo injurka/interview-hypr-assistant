@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "bun-docs": {
+      "httpUrl": "https://bun.sh/docs/mcp",
+      "headers": {
+        "Accept": "application/json, text/event-stream"
+      }
+    },
+    "fetch": {
+      "command": "bunx",
+      "args": [
+        "@modelcontextprotocol/server-fetch"
+      ]
+    },
+    "serper-search": {
+      "command": "bunx",
+      "args": [
+        "serper-search-scrape-mcp-server"
+      ]
+    }
+  }
+}
