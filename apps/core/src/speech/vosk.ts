@@ -14,6 +14,7 @@ export const libvosk = dlopen(LIBVOSK_PATH, {
   vosk_recognizer_accept_waveform: { args: [FFIType.ptr, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
   vosk_recognizer_result: { args: [FFIType.ptr], returns: FFIType.ptr },
   vosk_recognizer_partial_result: { args: [FFIType.ptr], returns: FFIType.ptr },
+  vosk_recognizer_reset: { args: [FFIType.ptr], returns: FFIType.void },
 })
 
 libvosk.symbols.vosk_set_log_level(-1)

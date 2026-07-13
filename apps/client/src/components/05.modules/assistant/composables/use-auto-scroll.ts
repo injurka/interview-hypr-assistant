@@ -3,6 +3,7 @@ import { useEventListener, useMutationObserver } from '@vueuse/core'
 
 export function useAutoScroll(scrollContainer: Ref<HTMLElement | null>) {
   let isAtBottom = true
+  let rafId: number | null = null
 
   useEventListener(scrollContainer, 'scroll', () => {
     const el = scrollContainer.value
@@ -26,14 +27,23 @@ export function useAutoScroll(scrollContainer: Ref<HTMLElement | null>) {
   }
 
   function lockScrollToBottom(duration = 350) {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId)
+    }
+
     const startTime = performance.now()
+
     function step(currentTime: number) {
       forceScrollDown()
       if (currentTime - startTime < duration) {
-        requestAnimationFrame(step)
+        rafId = requestAnimationFrame(step)
+      }
+      else {
+        rafId = null
       }
     }
-    requestAnimationFrame(step)
+
+    rafId = requestAnimationFrame(step)
   }
 
   return {

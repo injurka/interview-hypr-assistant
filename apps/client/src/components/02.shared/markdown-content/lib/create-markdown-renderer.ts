@@ -16,6 +16,7 @@ interface CreateMarkdownRendererParams {
 }
 
 let highlighterPromise: Promise<Highlighter> | null = null
+const loadingLangs = new Set<string>()
 
 async function getHighlighter(): Promise<Highlighter> {
   if (highlighterPromise)
@@ -136,7 +137,11 @@ export async function createMarkdownRenderer(params: CreateMarkdownRendererParam
         return `<pre class="mermaid" style="all:unset; display:flex; justify-content:center; margin: 1.5rem 0; overflow-x:auto;">${md.utils.escapeHtml(str)}</pre>`
       }
 
-      if (!highlighter.getLoadedLanguages().includes(lang)) {
+      const loadedLangs = highlighter.getLoadedLanguages()
+
+      // Защита от бесконечного цикла, если язык (или алиас) не возвращается в getLoadedLanguages()
+      if (!loadedLangs.includes(lang) && !loadingLangs.has(lang)) {
+        loadingLangs.add(lang)
         highlighter.loadLanguage(lang as any).then(() => {
           onHighlightNeeded()
         }).catch((err: any) => {

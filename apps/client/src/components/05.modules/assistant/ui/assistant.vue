@@ -37,11 +37,13 @@ function handleSendChat(text: string, image?: string) {
 }
 
 useEventListener('keydown', (e: KeyboardEvent) => {
-  const activeEl = document.activeElement
-  if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+  // Блокируем хоткеи, если пользователь печатает в поле ввода
+  const activeEl = document.activeElement as HTMLElement | null
+  if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable)) {
     return
   }
 
+  // Защита от спама и краша при долгом удержании клавиш
   if (e.repeat)
     return
 

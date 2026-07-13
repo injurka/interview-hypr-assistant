@@ -47,6 +47,7 @@ ipc.on('action', (data) => {
     isPaused = !isPaused
     if (isPaused) {
       assistant.reset()
+      libvosk.symbols.vosk_recognizer_reset(recPtr) // Сброс Vosk
       if (currentInteractionId) {
         ipc.broadcastUiState('sleeping', undefined, undefined, undefined, currentInteractionId)
         currentInteractionId = null
@@ -75,6 +76,9 @@ assistant.on('speech_final', (text) => {
 })
 
 assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
+  // Очищаем внутренний граф Vosk, чтобы он не тянул хвосты фразы в следующий запрос
+  libvosk.symbols.vosk_recognizer_reset(recPtr)
+
   const interactionId = currentInteractionId
   currentInteractionId = null
   process.stdout.write('\n')

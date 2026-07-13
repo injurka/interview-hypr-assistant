@@ -2,6 +2,7 @@ import type { ServerWebSocket, Socket } from 'bun'
 import type { UIPayload, UIState } from '../types'
 import { EventEmitter } from 'node:events'
 import { existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 
 const SOCKET_PATH = '/tmp/ok_linux_ipc.sock'
 const WS_PORT = 8765
@@ -60,11 +61,36 @@ export class IPCServer extends EventEmitter {
   private startExternal() {
     Bun.serve({
       port: WS_PORT,
-      fetch(req, server) {
+      async fetch(req, server) { 
+        // Сначала пытаемся апгрейднуть запрос до WebSocket (для логики ассистента)
         if (server.upgrade(req, { data: {} }))
           return
 
-        return new Response('OK')
+        // Парсим запрошенный URL
+        const url = new URL(req.url)
+        let reqPath = url.pathname
+
+        // По умолчанию отдаем index.html
+        if (reqPath === '/')
+          reqPath = '/index.html'
+
+        // Путь до собранной папки dist клиента
+        const basePath = join(import.meta.dir, '../../../client/dist')
+        let file = Bun.file(join(basePath, reqPath))
+
+        // Проверяем, существует ли файл
+        if (!(await file.exists())) {
+          // Если файл не найден (например, при перезагрузке страницы на другом роуте),
+          // отдаем index.html (поддержка SPA / History API)
+          file = Bun.file(join(basePath, 'index.html'))
+        }
+
+        if (await file.exists()) {
+          // Bun.file автоматически подставит нужные заголовки Content-Type (MIME)
+          return new Response(file)
+        }
+
+        return new Response('Not Found', { status: 404 })
       },
       websocket: {
         open: (ws: ServerWebSocket<unknown>) => this.addClient({ send: msg => ws.send(msg) }, ws),
@@ -83,7 +109,7 @@ export class IPCServer extends EventEmitter {
       },
     })
 
-    console.log(`[🔌] IPC Сервер запущен (External). Ожидание UI по WS на порту ${WS_PORT}`)
+    console.log(`[🔌] IPC Сервер запущен (External). Web UI доступен по адресу: http://localhost:${WS_PORT}`)
   }
 
   public broadcastUiState(

@@ -143,12 +143,15 @@ export const useAssistantStore = defineStore('assistant', () => {
     const standardPayload = payload as UIPayload
 
     if (standardPayload.state === 'sleeping') {
-      const target = standardPayload.id ? interactions.value.find(i => i.id === standardPayload.id) : currentInteraction.value
-      if (target) {
-        target.state = 'sleeping'
-      }
-      if (!standardPayload.id || currentInteraction.value?.id === standardPayload.id) {
-        currentInteraction.value = null
+      const targetId = standardPayload.id || currentInteraction.value?.id
+      if (targetId) {
+        const idx = interactions.value.findIndex(i => i.id === targetId)
+        if (idx !== -1) {
+          interactions.value.splice(idx, 1)
+        }
+        if (currentInteraction.value?.id === targetId) {
+          currentInteraction.value = null
+        }
       }
       return
     }
