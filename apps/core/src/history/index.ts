@@ -189,3 +189,13 @@ export function deleteSession(id: string) {
     console.error('Failed to delete session', err)
   }
 }
+
+export function deleteMessage(id: number) {
+  try {
+    const query = db.prepare(`DELETE FROM history WHERE id = $id`)
+    query.run({ $id: id })
+  }
+  catch (err) {
+    console.error('Failed to delete message', err)
+  }
+}

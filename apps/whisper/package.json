@@ -1,5 +1,5 @@
 {
-  "name": "@injurka/ok-linux-assistant-whisper",
+  "name": "@injurka/interview-hypr-assistant-whisper",
   "private": true,
   "type": "module",
   "scripts": {

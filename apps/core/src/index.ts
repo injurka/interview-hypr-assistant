@@ -2,7 +2,16 @@ import type { VoskResult } from './types'
 import { CString, ptr } from 'bun:ffi'
 import { config } from './config'
 import { Assistant } from './core/assistant'
-import { appendHistory, deleteSession, getHistoryRaw, getSessionHistoryRaw, getSessionsList, setSessionId, startNewSession } from './history'
+import {
+  appendHistory,
+  deleteMessage,
+  deleteSession,
+  getHistoryRaw,
+  getSessionHistoryRaw,
+  getSessionsList,
+  setSessionId,
+  startNewSession,
+} from './history'
 import { IPCServer } from './ipc'
 import { processCommandWithLLM } from './llm'
 import { startMic } from './speech/mic'
@@ -39,6 +48,12 @@ ipc.on('action', (data) => {
     deleteSession(data.sessionId)
     const sessions = getSessionsList()
     ipc.broadcast({ state: 'sessions_list', sessions })
+  }
+  else if (data.action === 'delete_interaction') {
+    const id = parseInt(data.id, 10)
+    if (!isNaN(id)) {
+      deleteMessage(id)
+    }
   }
   else if (data.action === 'user_message') {
     handleUserMessage(data.text, data.image, data.id)

@@ -239,6 +239,7 @@ export const useAssistantStore = defineStore('assistant', () => {
       if (currentInteraction.value?.id === id) {
         currentInteraction.value = null
       }
+      sendCommand('delete_interaction', { id })
     }
   }
 

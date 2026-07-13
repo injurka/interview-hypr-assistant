@@ -47,7 +47,10 @@ useEventListener('keydown', (e: KeyboardEvent) => {
   if (e.repeat)
     return
 
-  if (e.shiftKey && e.key.toLowerCase() === 'z') {
+  const key = e.key.toLowerCase()
+  const code = e.code
+
+  if (e.shiftKey && (key === 'z' || key === 'я' || code === 'KeyZ')) {
     const active = interactions.value.find(i => i.state === 'listening')
     if (active) {
       active.state = 'thinking'
@@ -57,14 +60,14 @@ useEventListener('keydown', (e: KeyboardEvent) => {
     }
   }
 
-  if (e.shiftKey && e.key.toLowerCase() === 'x') {
+  if (e.shiftKey && (key === 'x' || key === 'ч' || code === 'KeyX')) {
     const nextPaused = !isPaused.value
     store.togglePause()
     showFeedback(nextPaused ? 'mdi:pause-circle' : 'mdi:play-circle', nextPaused ? 'Приостановлено' : 'Возобновлено')
     e.preventDefault()
   }
 
-  if (e.shiftKey && e.key.toLowerCase() === 'c') {
+  if (e.shiftKey && (key === 'c' || key === 'с' || code === 'KeyC')) {
     isChatPanelOpen.value = !isChatPanelOpen.value
     e.preventDefault()
   }
