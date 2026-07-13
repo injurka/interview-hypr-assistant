@@ -12,6 +12,9 @@
     },
     {
       "path": "./apps/client"
+    },
+    {
+      "path": "./tests"
     }
   ]
 }

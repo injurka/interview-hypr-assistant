@@ -10,6 +10,11 @@ export interface UIPayload {
   text?: string
   action?: string
   finalResponse?: string
+  message_type?: 'voice' | 'user_text' | 'user_file' | 'user_image'
+  llm_model?: string | null
+  tokens_in?: number | null
+  tokens_out?: number | null
+  image?: string
 }
 
 export interface Interaction {
@@ -19,6 +24,11 @@ export interface Interaction {
   state: UIState
   action?: string
   timestamp: number
+  message_type?: 'voice' | 'user_text' | 'user_file' | 'user_image'
+  llm_model?: string | null
+  tokens_in?: number | null
+  tokens_out?: number | null
+  image?: string
 }
 
 export interface SessionMeta {
@@ -40,6 +50,11 @@ interface SessionLoadedPayload {
     assistant_response: string
     status: string
     timestamp: string
+    message_type: 'voice' | 'user_text' | 'user_file' | 'user_image'
+    llm_model: string | null
+    tokens_in: number | null
+    tokens_out: number | null
+    image?: string | null
   }[]
 }
 
@@ -115,6 +130,11 @@ export const useAssistantStore = defineStore('assistant', () => {
         response: h.assistant_response,
         state: h.status === 'ok' ? 'success' : 'error',
         timestamp: new Date(h.timestamp).getTime(),
+        message_type: h.message_type,
+        llm_model: h.llm_model,
+        tokens_in: h.tokens_in,
+        tokens_out: h.tokens_out,
+        image: h.image || undefined,
       }))
       currentInteraction.value = null
       return
@@ -136,7 +156,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     let targetInteraction = standardPayload.id ? interactions.value.find(i => i.id === standardPayload.id) : null
 
     if (!targetInteraction && !standardPayload.id && currentInteraction.value) {
-        targetInteraction = currentInteraction.value;
+      targetInteraction = currentInteraction.value
     }
 
     if (!targetInteraction) {
@@ -146,6 +166,11 @@ export const useAssistantStore = defineStore('assistant', () => {
         state: standardPayload.state,
         action: standardPayload.action,
         timestamp: Date.now(),
+        message_type: standardPayload.message_type || 'voice',
+        llm_model: standardPayload.llm_model,
+        tokens_in: standardPayload.tokens_in,
+        tokens_out: standardPayload.tokens_out,
+        image: standardPayload.image,
       })
       targetInteraction = interactions.value[interactions.value.length - 1]
     }
@@ -157,10 +182,20 @@ export const useAssistantStore = defineStore('assistant', () => {
         targetInteraction.action = standardPayload.action
       if (standardPayload.finalResponse)
         targetInteraction.response = standardPayload.finalResponse
+      if (standardPayload.message_type)
+        targetInteraction.message_type = standardPayload.message_type
+      if (standardPayload.llm_model !== undefined)
+        targetInteraction.llm_model = standardPayload.llm_model
+      if (standardPayload.tokens_in !== undefined)
+        targetInteraction.tokens_in = standardPayload.tokens_in
+      if (standardPayload.tokens_out !== undefined)
+        targetInteraction.tokens_out = standardPayload.tokens_out
+      if (standardPayload.image)
+        targetInteraction.image = standardPayload.image
     }
 
     if (standardPayload.state === 'listening' || standardPayload.state === 'thinking') {
-       currentInteraction.value = targetInteraction
+      currentInteraction.value = targetInteraction
     }
 
     if (standardPayload.state === 'success' || standardPayload.state === 'error') {
@@ -208,6 +243,23 @@ export const useAssistantStore = defineStore('assistant', () => {
     sendCommand('toggle_pause')
   }
 
+  function deleteSession(sessionId: string) {
+    sendCommand('delete_session', { sessionId })
+  }
+
+  function sendUserMessage(text: string, image?: string) {
+    const id = Math.random().toString(36).slice(2)
+    interactions.value.push({
+      id,
+      request: text || 'Изображение',
+      state: 'thinking',
+      timestamp: Date.now(),
+      message_type: image ? 'user_image' : 'user_text',
+      image,
+    })
+    sendCommand('user_message', { text, image, id })
+  }
+
   return {
     isConnected,
     isPaused,
@@ -222,5 +274,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     loadSession,
     removeInteraction,
     togglePause,
+    deleteSession,
+    sendUserMessage,
   }
 })

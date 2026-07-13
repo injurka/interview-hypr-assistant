@@ -88,6 +88,10 @@ export class Assistant extends EventEmitter {
     this.commitCommand()
   }
 
+  public reset() {
+    this.resetState()
+  }
+
   private commitCommand() {
     const text = this.getFullText()
     const capturedAudio = Buffer.concat(this.audioChunks)

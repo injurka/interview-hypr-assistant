@@ -34,13 +34,25 @@ export interface UIPayload {
   text?: string
   action?: string
   finalResponse?: string
+  message_type?: 'voice' | 'user_text' | 'user_file' | 'user_image'
+  llm_model?: string | null
+  tokens_in?: number | null
+  tokens_out?: number | null
 }
 
 export type MessageRole = 'system' | 'user' | 'assistant'
 
+export interface ChatMessageContentPart {
+  type: 'text' | 'image_url'
+  text?: string
+  image_url?: {
+    url: string
+  }
+}
+
 export interface ChatMessage {
   role: MessageRole
-  content: string | null
+  content: string | ChatMessageContentPart[] | null
   name?: string
 }
 
@@ -48,4 +60,10 @@ export interface LlmResponse {
   choices: {
     message: ChatMessage
   }[]
+  model?: string
+  usage?: {
+    prompt_tokens: number
+    completion_tokens: number
+    total_tokens: number
+  }
 }

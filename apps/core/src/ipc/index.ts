@@ -86,8 +86,28 @@ export class IPCServer extends EventEmitter {
     console.log(`[🔌] IPC Сервер запущен (External). Ожидание UI по WS на порту ${WS_PORT}`)
   }
 
-  public broadcastUiState(state: UIState, text?: string, action?: string, finalResponse?: string, id?: string) {
-    const payload: UIPayload = { id, state, text, action, finalResponse }
+  public broadcastUiState(
+    state: UIState,
+    text?: string,
+    action?: string,
+    finalResponse?: string,
+    id?: string,
+    message_type?: 'voice' | 'user_text' | 'user_file' | 'user_image',
+    llm_model?: string | null,
+    tokens_in?: number | null,
+    tokens_out?: number | null,
+  ) {
+    const payload: UIPayload = {
+      id,
+      state,
+      text,
+      action,
+      finalResponse,
+      message_type,
+      llm_model,
+      tokens_in,
+      tokens_out,
+    }
     this.broadcast(payload)
   }
 

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { ToastMessage } from '~/shared/types/models/toast'
-import { useSwipe } from '@vueuse/core'
 import { Icon } from '@iconify/vue'
+import { useSwipe } from '@vueuse/core'
 
 interface Props {
   message: ToastMessage
@@ -108,7 +108,7 @@ function handleAction() {
     .detail-text {
       font-size: 0.9rem;
       word-break: break-word;
-      font-family: 'Maple Mono', 'Inter', Courier, monospace;
+      font-family: 'Maple Mono CN', 'Inter', Courier, monospace;
     }
   }
 

@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
     margin: 0 0.1em;
     font-size: 0.9em;
     border-radius: 6px;
-    font-family: 'Maple Mono', 'JetBrains Mono', monospace;
+    font-family: 'Maple Mono CN', 'JetBrains Mono', monospace;
     font-weight: 600;
     vertical-align: baseline;
     display: inline-block;
@@ -417,7 +417,7 @@ onBeforeUnmount(() => {
     border-radius: 8px;
     overflow-x: auto;
     code {
-      font-family: 'Maple Mono', 'JetBrains Mono', monospace;
+      font-family: 'Maple Mono CN', 'JetBrains Mono', monospace;
       background: transparent;
       padding: 0;
       color: inherit;

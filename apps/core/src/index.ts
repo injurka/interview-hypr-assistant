@@ -2,7 +2,7 @@ import type { VoskResult } from './types'
 import { CString, ptr } from 'bun:ffi'
 import { config } from './config'
 import { Assistant } from './core/assistant'
-import { appendHistory, getHistoryRaw, getSessionHistoryRaw, getSessionsList, setSessionId, startNewSession } from './history'
+import { appendHistory, deleteSession, getHistoryRaw, getSessionHistoryRaw, getSessionsList, setSessionId, startNewSession } from './history'
 import { IPCServer } from './ipc'
 import { processCommandWithLLM } from './llm'
 import { startMic } from './speech/mic'
@@ -12,6 +12,9 @@ import { libvosk, recPtr } from './speech/vosk'
 const ipc = new IPCServer(config.uiMode)
 export const assistant = new Assistant()
 const mic = startMic()
+
+let isPaused = false
+let currentInteractionId: string | null = null
 
 // --- Bind IPC Events ---
 ipc.on('action', (data) => {
@@ -32,26 +35,41 @@ ipc.on('action', (data) => {
     const history = getSessionHistoryRaw(data.sessionId)
     ipc.broadcast({ state: 'session_loaded', sessionId: data.sessionId, history })
   }
+  else if (data.action === 'delete_session') {
+    deleteSession(data.sessionId)
+    const sessions = getSessionsList()
+    ipc.broadcast({ state: 'sessions_list', sessions })
+  }
+  else if (data.action === 'user_message') {
+    handleUserMessage(data.text, data.image, data.id)
+  }
   else if (data.action === 'toggle_pause') {
     isPaused = !isPaused
+    if (isPaused) {
+      assistant.reset()
+      if (currentInteractionId) {
+        ipc.broadcastUiState('sleeping', undefined, undefined, undefined, currentInteractionId)
+        currentInteractionId = null
+      }
+    }
     ipc.broadcast({ state: 'paused_state', isPaused })
-    console.log(`[🔌] Прослушивание и генерация ${isPaused ? 'приостановлены' : 'возобновлены'}`)
+    console.log(`[🔌] Распознавание аудио ${isPaused ? 'приостановлено' : 'возобновлено'}`)
   }
 })
 
-let isPaused = false
-let currentInteractionId: string | null = null
-
-
 // --- Bind Assistant Events ---
 assistant.on('speech_partial', (text) => {
-  if (!currentInteractionId) currentInteractionId = Math.random().toString(36).slice(2)
+  if (!currentInteractionId)
+    currentInteractionId = Math.random().toString(36).slice(2)
+
   process.stdout.write(`\r[🗣️] Надиктовано (Vosk): ${text}\x1B[K`)
   ipc.broadcastUiState('listening', text, undefined, undefined, currentInteractionId)
 })
 
 assistant.on('speech_final', (text) => {
-  if (!currentInteractionId) currentInteractionId = Math.random().toString(36).slice(2)
+  if (!currentInteractionId)
+    currentInteractionId = Math.random().toString(36).slice(2)
+
   process.stdout.write(`\r[🗣️] Надиктовано (Vosk): ${text}\x1B[K`)
   ipc.broadcastUiState('listening', text, undefined, undefined, currentInteractionId)
 })
@@ -75,11 +93,13 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
 
   if (hasStt) {
     ipc.broadcastUiState('thinking', 'Осмысливаю...', 'Перевожу речь в текст (STT)...', undefined, interactionId || undefined)
+
     try {
       const sttStart = performance.now()
       const sttText = await transcribeAudio(audio, config)
       sttTime = performance.now() - sttStart
       finalCommand = sttText.trim()
+
       if (!finalCommand) {
         console.log('[⚠️] STT модель вернула пустой текст.\n')
         ipc.broadcastUiState('sleeping', undefined, undefined, undefined, interactionId || undefined)
@@ -110,18 +130,19 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
     })
 
     const llmStart = performance.now()
-    const response = await processCommandWithLLM(finalCommand, history, config)
+    const { text: response, model, tokensIn, tokensOut } = await processCommandWithLLM(finalCommand, history, config)
     llmTime = performance.now() - llmStart
 
     const totalTime = performance.now() - startTime
     console.log(`\n[⏱️] Тайминги:`)
-    if (sttTime > 0) console.log(`  - STT: ${sttTime.toFixed(2)} мс`)
+    if (sttTime > 0)
+      console.log(`  - STT: ${sttTime.toFixed(2)} мс`)
     console.log(`  - LLM: ${llmTime.toFixed(2)} мс`)
     console.log(`  - Итого: ${totalTime.toFixed(2)} мс`)
 
     console.log('✅ Итоговый ответ:', response, '\n')
-    appendHistory(finalCommand, response)
-    ipc.broadcastUiState('success', finalCommand, undefined, response, interactionId || undefined)
+    appendHistory(finalCommand, response, '', 'ok', '{}', 'voice', model, tokensIn, tokensOut)
+    ipc.broadcastUiState('success', finalCommand, undefined, response, interactionId || undefined, 'voice', model, tokensIn, tokensOut)
   }
   catch (e: any) {
     console.error('❌ Фатальная ошибка при обращении к LLM:', e)
@@ -133,12 +154,56 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
   }
 })
 
+async function handleUserMessage(text: string, imageBase64?: string, id?: string) {
+  const interactionId = id || Math.random().toString(36).slice(2)
+  const messageType = imageBase64 ? 'user_image' : 'user_text'
+
+  let content: string | import('./types').ChatMessageContentPart[] = text
+  if (imageBase64) {
+    content = [
+      { type: 'text', text: text || 'Что на картинке?' },
+      { type: 'image_url', image_url: { url: imageBase64 } },
+    ]
+  }
+
+  ipc.broadcastUiState('thinking', text || 'Изображение', undefined, undefined, interactionId, messageType)
+
+  try {
+    const history = getHistoryRaw(3).flatMap((item) => {
+      const msgs = []
+      if (item.user_input) {
+        if (item.message_type === 'user_image') {
+          msgs.push({ role: 'user' as const, content: item.user_input })
+        }
+        else {
+          msgs.push({ role: 'user' as const, content: item.user_input })
+        }
+      }
+      if (item.assistant_response)
+        msgs.push({ role: 'assistant' as const, content: item.assistant_response })
+      return msgs
+    })
+
+    const { text: response, model, tokensIn, tokensOut } = await processCommandWithLLM(content, history, config)
+
+    console.log('✅ Итоговый ответ (User UI):', response, '\n')
+    appendHistory(text || 'Изображение', response, '', 'ok', '{}', messageType, model, tokensIn, tokensOut, imageBase64)
+    ipc.broadcastUiState('success', text || 'Изображение', undefined, response, interactionId, messageType, model, tokensIn, tokensOut)
+  }
+  catch (e: any) {
+    console.error('❌ Ошибка при обращении к LLM (User UI):', e)
+    const errMessage = e instanceof Error ? e.message : String(e)
+    ipc.broadcastUiState('error', text || 'Изображение', undefined, errMessage, interactionId, messageType)
+  }
+}
+
 // --- Start Application ---
 ipc.start()
 
 async function startListening() {
   for await (const chunk of mic.stdout) {
-    if (isPaused) continue
+    if (isPaused)
+      continue
 
     const buffer = Buffer.from(chunk)
     assistant.handleRawAudio(buffer)

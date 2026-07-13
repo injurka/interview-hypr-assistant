@@ -1,11 +1,11 @@
-import type { ChatMessage, Config, LlmResponse } from '../types'
+import type { ChatMessage, ChatMessageContentPart, Config, LlmResponse } from '../types'
 import { defaultSystemPrompt } from '../config/prompts'
 
 export async function processCommandWithLLM(
-  userText: string,
+  userText: string | ChatMessageContentPart[],
   history: ChatMessage[],
   config: Config,
-): Promise<string> {
+): Promise<{ text: string, model: string | null, tokensIn: number | null, tokensOut: number | null }> {
   const systemPrompt = defaultSystemPrompt
 
   const apiUrl = config.llm.provider === 'ollama'
@@ -39,5 +39,18 @@ export async function processCommandWithLLM(
   const data = await res.json() as LlmResponse
   const message = data.choices[0]!.message
 
-  return message.content || 'Готово'
+  let textContent = ''
+  if (typeof message.content === 'string') {
+    textContent = message.content
+  }
+  else if (Array.isArray(message.content)) {
+    textContent = message.content.find(c => c.type === 'text')?.text || 'Готово'
+  }
+
+  return {
+    text: textContent || 'Готово',
+    model: data.model || config.llm.model || null,
+    tokensIn: data.usage?.prompt_tokens ?? null,
+    tokensOut: data.usage?.completion_tokens ?? null,
+  }
 }

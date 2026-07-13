@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import AssistantPage from '~/components/05.modules/assistant-page/assistant-page.vue'
+import Assistant from '~/components/05.modules/assistant/ui/assistant.vue'
 </script>
 
 <template>
-  <AssistantPage />
+  <Assistant />
 </template>

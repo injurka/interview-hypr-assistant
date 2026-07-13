@@ -12,7 +12,12 @@
   "scripts": {
     "--------------------------------<      DEV       >--------------------------------": "",
     "dev": "bun run --filter='./apps/*' dev",
-    "dev:web": "bun run --filter='./apps/*' --filter='!./apps/gtk' dev",
+    "dev:web": "bun run --parallel dev:web:others dev:web:client",
+    "dev:web:others": "bun run --filter='./apps/*' --filter='!./apps/gtk' --filter='!./apps/client' dev",
+    "dev:web:client": "bun run --filter='./apps/client' dev",
+    "dev:tauri": "bun run --parallel dev:tauri:others dev:tauri:client",
+    "dev:tauri:others": "bun run --filter='./apps/*' --filter='!./apps/gtk' --filter='!./apps/client' dev",
+    "dev:tauri:client": "bun run --filter='./apps/client' tauri:dev",
     "--------------------------------<      BUILD     >--------------------------------": "",
     "build": "bun run --filter='./apps/*' build",
     "--------------------------------< LINT & FORMAT >---------------------------------": "",

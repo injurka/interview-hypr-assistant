@@ -10,8 +10,8 @@ export function loadConfig(): Config {
     llm: {
       provider: 'openai',
       apiKey: '',
-      apiUrl: 'https://aihubmix.com/v1',
-      model: 'gpt-4o-mini',
+      apiUrl: '',
+      model: '',
     },
     stt: {
       provider: 'none',

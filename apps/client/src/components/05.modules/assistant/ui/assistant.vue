@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
+import { storeToRefs } from 'pinia'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useAssistantStore } from '~/components/04.features/assistant/store/assistant.store'
+import { useAutoScroll } from '../composables/use-auto-scroll'
+import { useFeedback } from '../composables/use-feedback'
+
+import AssistantChatList from './components/assistant-chat-list.vue'
+import AssistantChatPanel from './components/assistant-chat-panel.vue'
+import AssistantHeader from './components/assistant-header.vue'
+import AssistantModals from './components/assistant-modals.vue'
+
+const store = useAssistantStore()
+const { isPaused, interactions } = storeToRefs(store)
+
+onMounted(() => store.connect())
+onUnmounted(() => store.disconnect())
+
+const showSessionsModal = ref(false)
+const showHotkeysModal = ref(false)
+const isChatPanelOpen = ref(false)
+
+const { actionFeedback, showFeedback } = useFeedback()
+const scrollContainer = ref<HTMLElement | null>(null)
+const { lockScrollToBottom } = useAutoScroll(scrollContainer)
+
+watch(isChatPanelOpen, async (isOpen) => {
+  if (isOpen) {
+    await nextTick()
+    lockScrollToBottom(350)
+  }
+})
+
+function handleSendChat(text: string, image?: string) {
+  store.sendUserMessage(text, image)
+}
+
+useEventListener('keydown', (e: KeyboardEvent) => {
+  const activeEl = document.activeElement
+  if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+    return
+  }
+
+  if (e.repeat)
+    return
+
+  if (e.shiftKey && e.key.toLowerCase() === 'z') {
+    const active = interactions.value.find(i => i.state === 'listening')
+    if (active) {
+      active.state = 'thinking'
+      store.forceCommit()
+      showFeedback('mdi:check-circle', 'Отправлено на генерацию')
+      e.preventDefault()
+    }
+  }
+
+  if (e.shiftKey && e.key.toLowerCase() === 'x') {
+    const nextPaused = !isPaused.value
+    store.togglePause()
+    showFeedback(nextPaused ? 'mdi:pause-circle' : 'mdi:play-circle', nextPaused ? 'Приостановлено' : 'Возобновлено')
+    e.preventDefault()
+  }
+
+  if (e.shiftKey && e.key.toLowerCase() === 'c') {
+    isChatPanelOpen.value = !isChatPanelOpen.value
+    e.preventDefault()
+  }
+})
+</script>
+
+<template>
+  <div class="assistant-logs">
+    <AssistantHeader
+      @open-hotkeys="showHotkeysModal = true"
+      @open-sessions="showSessionsModal = true; store.fetchSessions()"
+    />
+
+    <AssistantModals
+      v-model:show-sessions-modal="showSessionsModal"
+      v-model:show-hotkeys-modal="showHotkeysModal"
+      :action-feedback="actionFeedback"
+      :is-paused="isPaused"
+      @update:action-feedback-show="actionFeedback.show = $event"
+      @force-commit="store.forceCommit(); showFeedback('mdi:check-circle', 'Отправлено на генерацию')"
+      @toggle-pause="store.togglePause(); showFeedback(!isPaused ? 'mdi:pause-circle' : 'mdi:play-circle', !isPaused ? 'Приостановлено' : 'Возобновлено')"
+      @toggle-chat-panel="isChatPanelOpen = !isChatPanelOpen"
+    />
+
+    <div ref="scrollContainer" class="logs-container-wrapper">
+      <AssistantChatList
+        :show-feedback="showFeedback"
+        :is-chat-panel-open="isChatPanelOpen"
+      />
+    </div>
+
+    <AssistantChatPanel
+      v-model:is-open="isChatPanelOpen"
+      @send="handleSendChat"
+    />
+  </div>
+</template>
+
+<style scoped lang="scss">
+.assistant-logs {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg-primary-color);
+  color: var(--fg-primary-color);
+}
+
+.logs-container-wrapper {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: rgba(var(--fg-primary-color-rgb), 0.1);
+    border-radius: 3px;
+  }
+}
+</style>

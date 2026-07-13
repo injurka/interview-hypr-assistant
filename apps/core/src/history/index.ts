@@ -18,6 +18,41 @@ catch {
   // Column might already exist
 }
 
+try {
+  db.run(`ALTER TABLE history ADD COLUMN message_type TEXT DEFAULT 'voice'`)
+}
+catch {
+  // Column might already exist
+}
+
+try {
+  db.run(`ALTER TABLE history ADD COLUMN llm_model TEXT`)
+}
+catch {
+  // Column might already exist
+}
+
+try {
+  db.run(`ALTER TABLE history ADD COLUMN tokens_in INTEGER`)
+}
+catch {
+  // Column might already exist
+}
+
+try {
+  db.run(`ALTER TABLE history ADD COLUMN tokens_out INTEGER`)
+}
+catch {
+  // Column might already exist
+}
+
+try {
+  db.run(`ALTER TABLE history ADD COLUMN image TEXT`)
+}
+catch {
+  // Column might already exist
+}
+
 db.run(`
   CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -27,7 +62,12 @@ db.run(`
     assistant_response TEXT,
     command_executed TEXT,
     status TEXT DEFAULT 'ok',
-    context JSON
+    context JSON,
+    message_type TEXT DEFAULT 'voice',
+    llm_model TEXT,
+    tokens_in INTEGER,
+    tokens_out INTEGER,
+    image TEXT
   )
 `)
 
@@ -37,10 +77,21 @@ export function startNewSession() {
   currentSessionId = Date.now().toString()
 }
 
-export function appendHistory(userText: string, assistantResponse: string, commandExecuted = '', status = 'ok', context = '{}'): void {
+export function appendHistory(
+  userText: string,
+  assistantResponse: string,
+  commandExecuted = '',
+  status = 'ok',
+  context = '{}',
+  messageType = 'voice',
+  llmModel: string | null = null,
+  tokensIn: number | null = null,
+  tokensOut: number | null = null,
+  image: string | null = null,
+): void {
   const insert = db.prepare(`
-    INSERT INTO history (session_id, user_input, assistant_response, command_executed, status, context) 
-    VALUES ($session_id, $user, $assistant, $command, $status, $context)
+    INSERT INTO history (session_id, user_input, assistant_response, command_executed, status, context, message_type, llm_model, tokens_in, tokens_out, image) 
+    VALUES ($session_id, $user, $assistant, $command, $status, $context, $message_type, $llm_model, $tokens_in, $tokens_out, $image)
   `)
   insert.run({
     $session_id: currentSessionId,
@@ -49,6 +100,11 @@ export function appendHistory(userText: string, assistantResponse: string, comma
     $command: commandExecuted,
     $status: status,
     $context: context,
+    $message_type: messageType,
+    $llm_model: llmModel,
+    $tokens_in: tokensIn,
+    $tokens_out: tokensOut,
+    $image: image,
   })
 }
 
@@ -76,6 +132,11 @@ export interface HistoryRecord {
   command_executed: string
   status: string
   context: string
+  message_type: 'voice' | 'user_text' | 'user_file' | 'user_image'
+  llm_model: string | null
+  tokens_in: number | null
+  tokens_out: number | null
+  image: string | null
 }
 
 export function getHistoryRaw(limit = 3): HistoryRecord[] {
@@ -116,5 +177,15 @@ export function getSessionHistoryRaw(id: string): HistoryRecord[] {
   }
   catch {
     return []
+  }
+}
+
+export function deleteSession(id: string) {
+  try {
+    const query = db.prepare(`DELETE FROM history WHERE session_id = $session_id`)
+    query.run({ $session_id: id })
+  }
+  catch (err) {
+    console.error('Failed to delete session', err)
   }
 }
