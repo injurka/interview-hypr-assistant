@@ -1,5 +1,5 @@
 import type { Config } from '../types'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export function loadConfig(): Config {
@@ -19,6 +19,8 @@ export function loadConfig(): Config {
       apiUrl: '',
       model: '',
     },
+    skillsProfile: 'frontend',
+    customPrompt: '',
   }
 
   if (!existsSync(configPath)) {
@@ -32,6 +34,8 @@ export function loadConfig(): Config {
 
     parsed.uiMode = parsed.uiMode || defaultConfig.uiMode
     parsed.stt = parsed.stt || defaultConfig.stt
+    parsed.skillsProfile = parsed.skillsProfile || defaultConfig.skillsProfile
+    parsed.customPrompt = parsed.customPrompt || defaultConfig.customPrompt
 
     return parsed
   }
@@ -42,3 +46,14 @@ export function loadConfig(): Config {
 }
 
 export const config = loadConfig()
+
+export function saveConfig(newConfig: Config): void {
+  const configPath = join(process.cwd(), 'config.json')
+  try {
+    writeFileSync(configPath, JSON.stringify(newConfig, null, 2), 'utf-8')
+    Object.assign(config, newConfig)
+  }
+  catch (error) {
+    console.error('❌ Ошибка при записи config.json:', error)
+  }
+}

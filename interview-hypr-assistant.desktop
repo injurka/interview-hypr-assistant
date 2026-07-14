@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Interview Hypr Assistant
+Comment=Запуск голосового ассистента Interview Hypr (Core, STT и Web UI)
+Exec=bash -c "cd /home/injurka/my/interview-hypr-assistant && ./deploy.sh"
+Icon=utilities-terminal
+Terminal=true
+Categories=Development;Utility;
+StartupNotify=true

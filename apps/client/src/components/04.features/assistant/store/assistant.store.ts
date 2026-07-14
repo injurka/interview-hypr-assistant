@@ -63,12 +63,22 @@ interface PausedStatePayload {
   isPaused: boolean
 }
 
+interface ConfigStatePayload {
+  state: 'config_state'
+  config: {
+    skillsProfile: string
+    customPrompt: string
+  }
+}
+
 export const useAssistantStore = defineStore('assistant', () => {
   const isConnected = ref(false)
   const isPaused = ref(false)
   const interactions = ref<Interaction[]>([])
   const currentInteraction = ref<Interaction | null>(null)
   const sessionsList = ref<SessionMeta[]>([])
+  const skillsProfile = ref('frontend')
+  const customPrompt = ref('')
 
   let ws: WebSocket | null = null
   let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
@@ -82,6 +92,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     ws.onopen = () => {
       isConnected.value = true
       console.log('WS Connected')
+      fetchConfig()
     }
 
     ws.onclose = () => {
@@ -112,9 +123,15 @@ export const useAssistantStore = defineStore('assistant', () => {
       clearTimeout(reconnectTimeout)
   }
 
-  function handlePayload(payload: UIPayload | SessionListPayload | SessionLoadedPayload | PausedStatePayload) {
+  function handlePayload(payload: UIPayload | SessionListPayload | SessionLoadedPayload | PausedStatePayload | ConfigStatePayload) {
     if (payload.state === 'paused_state') {
       isPaused.value = payload.isPaused
+      return
+    }
+
+    if (payload.state === 'config_state') {
+      skillsProfile.value = payload.config.skillsProfile
+      customPrompt.value = payload.config.customPrompt
       return
     }
 
@@ -264,12 +281,22 @@ export const useAssistantStore = defineStore('assistant', () => {
     sendCommand('user_message', { text, image, id })
   }
 
+  function fetchConfig() {
+    sendCommand('get_config')
+  }
+
+  function updateConfig(profile: string, customText = '') {
+    sendCommand('save_config', { profile, customPrompt: customText })
+  }
+
   return {
     isConnected,
     isPaused,
     interactions,
     currentInteraction,
     sessionsList,
+    skillsProfile,
+    customPrompt,
     connect,
     disconnect,
     startNewSession,
@@ -280,5 +307,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     togglePause,
     deleteSession,
     sendUserMessage,
+    fetchConfig,
+    updateConfig,
   }
 })

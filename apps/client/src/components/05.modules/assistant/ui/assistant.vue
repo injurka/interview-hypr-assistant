@@ -19,6 +19,7 @@ onUnmounted(() => store.disconnect())
 
 const showSessionsModal = ref(false)
 const showHotkeysModal = ref(false)
+const showSettingsModal = ref(false)
 const isChatPanelOpen = ref(false)
 
 const { actionFeedback, showFeedback } = useFeedback()
@@ -79,17 +80,20 @@ useEventListener('keydown', (e: KeyboardEvent) => {
     <AssistantHeader
       @open-hotkeys="showHotkeysModal = true"
       @open-sessions="showSessionsModal = true; store.fetchSessions()"
+      @open-settings="showSettingsModal = true"
     />
 
     <AssistantModals
       v-model:show-sessions-modal="showSessionsModal"
       v-model:show-hotkeys-modal="showHotkeysModal"
+      v-model:show-settings-modal="showSettingsModal"
       :action-feedback="actionFeedback"
       :is-paused="isPaused"
       @update:action-feedback-show="actionFeedback.show = $event"
       @force-commit="store.forceCommit(); showFeedback('mdi:check-circle', 'Отправлено на генерацию')"
       @toggle-pause="store.togglePause(); showFeedback(!isPaused ? 'mdi:pause-circle' : 'mdi:play-circle', !isPaused ? 'Приостановлено' : 'Возобновлено')"
       @toggle-chat-panel="isChatPanelOpen = !isChatPanelOpen"
+      @settings-saved="showFeedback('material-symbols:check-circle', 'Настройки скилов сохранены')"
     />
 
     <div ref="scrollContainer" class="logs-container-wrapper">

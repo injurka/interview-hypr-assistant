@@ -29,7 +29,7 @@ description: Правила разработки графического инт
 - Таймеры и системные циклы событий: `import GLib from "gi://GLib"` (например, `GLib.timeout_add` для отложенных вызовов/реконнектов).
 
 ### 3. Интеграция с Core (Unix Socket)
-- Модуль `apps/ui/src/services/socket.ts` подключается к Unix-сокету `/tmp/ok_linux_ipc.sock` с помощью `Gio.UnixSocketAddress` и `Gio.SocketClient`.
+- Модуль `apps/ui/src/services/socket.ts` подключается к Unix-сокету `/tmp/interview_hypr_ipc.sock` с помощью `Gio.UnixSocketAddress` и `Gio.SocketClient`.
 - Чтение данных из сокета происходит асинхронно через метод `read_line_async`. В случае отключения (например, при перезапуске демона) планируется автоматический реконнект через интервалы с помощью `GLib.timeout_add`.
 - Полученные сообщения парсятся в JSON (`IPCPayload`) и вызывают коллбек обновления UI.
 

@@ -9,7 +9,7 @@ export interface IPCPayload {
 }
 
 export function connectToSocket(onStateUpdate: (data: IPCPayload) => void) {
-  const socketAddress = Gio.UnixSocketAddress.new('/tmp/ok_linux_ipc.sock')
+  const socketAddress = Gio.UnixSocketAddress.new('/tmp/interview_hypr_ipc.sock')
   const client = new Gio.SocketClient()
 
   function connect() {

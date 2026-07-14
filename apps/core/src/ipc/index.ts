@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-const SOCKET_PATH = '/tmp/ok_linux_ipc.sock'
+const SOCKET_PATH = '/tmp/interview_hypr_ipc.sock'
 const WS_PORT = 8765
 
 interface IPCClient {
@@ -61,7 +61,7 @@ export class IPCServer extends EventEmitter {
   private startExternal() {
     Bun.serve({
       port: WS_PORT,
-      async fetch(req, server) { 
+      async fetch(req, server) {
         // Сначала пытаемся апгрейднуть запрос до WebSocket (для логики ассистента)
         if (server.upgrade(req, { data: {} }))
           return

@@ -10,10 +10,10 @@ export async function transcribeAudio(pcmData: Buffer, config: Config): Promise<
 
   // Сохраняем последний аудиозапрос в файл, чтобы ты мог его послушать (Дебаг)
   try {
-    writeFileSync('/tmp/ok_linux_debug.wav', wavBuffer)
+    writeFileSync('/tmp/interview_hypr_debug.wav', wavBuffer)
   }
   catch {
-    console.error('[Debug] Не удалось сохранить /tmp/ok_linux_debug.wav')
+    console.error('[Debug] Не удалось сохранить /tmp/interview_hypr_debug.wav')
   }
 
   // В Bun есть встроенная поддержка File/Blob/FormData для fetch запросов

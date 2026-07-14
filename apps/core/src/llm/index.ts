@@ -1,12 +1,12 @@
 import type { ChatMessage, ChatMessageContentPart, Config, LlmResponse } from '../types'
-import { defaultSystemPrompt } from '../config/prompts'
+import { getSystemPrompt } from '../config/prompts'
 
 export async function processCommandWithLLM(
   userText: string | ChatMessageContentPart[],
   history: ChatMessage[],
   config: Config,
 ): Promise<{ text: string, model: string | null, tokensIn: number | null, tokensOut: number | null }> {
-  const systemPrompt = defaultSystemPrompt
+  const systemPrompt = getSystemPrompt(config.skillsProfile, config.customPrompt)
 
   const apiUrl = config.llm.provider === 'ollama'
     ? (config.llm.apiUrl.endsWith('/v1') ? config.llm.apiUrl : `${config.llm.apiUrl}/v1`)

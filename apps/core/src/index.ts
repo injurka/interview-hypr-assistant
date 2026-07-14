@@ -1,6 +1,6 @@
 import type { VoskResult } from './types'
 import { CString, ptr } from 'bun:ffi'
-import { config } from './config'
+import { config, saveConfig } from './config'
 import { Assistant } from './core/assistant'
 import {
   appendHistory,
@@ -51,7 +51,7 @@ ipc.on('action', (data) => {
   }
   else if (data.action === 'delete_interaction') {
     const id = parseInt(data.id, 10)
-    if (!isNaN(id)) {
+    if (!Number.isNaN(id)) {
       deleteMessage(id)
     }
   }
@@ -70,6 +70,31 @@ ipc.on('action', (data) => {
     }
     ipc.broadcast({ state: 'paused_state', isPaused })
     console.log(`[🔌] Распознавание аудио ${isPaused ? 'приостановлено' : 'возобновлено'}`)
+  }
+  else if (data.action === 'get_config') {
+    ipc.broadcast({
+      state: 'config_state',
+      config: {
+        skillsProfile: config.skillsProfile || 'frontend',
+        customPrompt: config.customPrompt || '',
+      },
+    })
+  }
+  else if (data.action === 'save_config') {
+    const updated = {
+      ...config,
+      skillsProfile: data.profile,
+      customPrompt: data.customPrompt || '',
+    }
+    saveConfig(updated)
+    ipc.broadcast({
+      state: 'config_state',
+      config: {
+        skillsProfile: config.skillsProfile || 'frontend',
+        customPrompt: config.customPrompt || '',
+      },
+    })
+    console.log(`[🔌] Настройки профиля сохранены: ${data.profile}`)
   }
 })
 

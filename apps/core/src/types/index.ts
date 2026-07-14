@@ -19,6 +19,8 @@ export interface Config {
   uiMode?: 'native' | 'external'
   llm: LlmConfig
   stt?: SttConfig
+  skillsProfile?: string
+  customPrompt?: string
 }
 
 export interface VoskResult {

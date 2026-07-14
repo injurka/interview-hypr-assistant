@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
-import { KitBtn, KitDialog, KitToast } from '~/components/01.kit'
+import { ref, watch } from 'vue'
+import { KitBtn, KitDialog, KitSelect, KitToast } from '~/components/01.kit'
 import { useAssistantStore } from '~/components/04.features/assistant/store/assistant.store'
 
-defineProps<{
+const props = defineProps<{
   showSessionsModal: boolean
   showHotkeysModal: boolean
+  showSettingsModal: boolean
   actionFeedback: { show: boolean, icon: string, text: string }
   isPaused: boolean
 }>()
@@ -13,20 +15,60 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'update:showSessionsModal', val: boolean): void
   (e: 'update:showHotkeysModal', val: boolean): void
+  (e: 'update:showSettingsModal', val: boolean): void
   (e: 'update:actionFeedbackShow', val: boolean): void
   (e: 'forceCommit'): void
   (e: 'togglePause'): void
   (e: 'toggleChatPanel'): void
+  (e: 'settingsSaved'): void
 }>()
 
 const store = useAssistantStore()
-const { sessionsList } = storeToRefs(store)
+const { sessionsList, skillsProfile, customPrompt } = storeToRefs(store)
+
+const selectedProfile = ref(skillsProfile.value)
+const customPromptText = ref(customPrompt.value)
+
+const profileOptions = [
+  { label: 'React Frontend', value: 'react' },
+  { label: 'Vue Frontend', value: 'vue' },
+  { label: 'Frontend Global', value: 'frontend' },
+  { label: 'Node.js Backend', value: 'node' },
+  { label: 'Fullstack JS', value: 'fullstack' },
+  { label: 'Кастомный промпт', value: 'custom' },
+]
+
+// Keep refs in sync when store values load
+watch(skillsProfile, (val) => {
+  selectedProfile.value = val
+})
+watch(customPrompt, (val) => {
+  customPromptText.value = val
+})
+
+// Also sync when modal is opened to ensure fresh data
+watch(() => props.showSettingsModal, (isOpen) => {
+  if (isOpen) {
+    selectedProfile.value = skillsProfile.value
+    customPromptText.value = customPrompt.value
+  }
+})
+
+function saveSettings() {
+  store.updateConfig(selectedProfile.value, customPromptText.value)
+  emit('update:showSettingsModal', false)
+  emit('settingsSaved')
+}
 </script>
 
 <template>
   <div>
     <!-- Modal for sessions -->
-    <KitDialog :visible="showSessionsModal" title="Последние сессии" @update:visible="emit('update:showSessionsModal', $event)">
+    <KitDialog
+      :visible="showSessionsModal"
+      title="Последние сессии"
+      @update:visible="emit('update:showSessionsModal', $event)"
+    >
       <div class="sessions-list">
         <div v-if="sessionsList.length === 0" class="empty-sessions">
           Нет доступных сессий
@@ -59,7 +101,11 @@ const { sessionsList } = storeToRefs(store)
     </KitDialog>
 
     <!-- Modal for hotkeys -->
-    <KitDialog :visible="showHotkeysModal" title="Хоткеи" @update:visible="emit('update:showHotkeysModal', $event)">
+    <KitDialog
+      :visible="showHotkeysModal"
+      title="Хоткеи"
+      @update:visible="emit('update:showHotkeysModal', $event)"
+    >
       <div class="sessions-list">
         <div class="session-item" @click="emit('forceCommit'); emit('update:showHotkeysModal', false)">
           <div class="session-info">
@@ -87,6 +133,43 @@ const { sessionsList } = storeToRefs(store)
           <div class="session-id">
             Включить или скрыть панель чата
           </div>
+        </div>
+      </div>
+    </KitDialog>
+
+    <!-- Modal for settings -->
+    <KitDialog
+      :visible="showSettingsModal"
+      :minimizable="false"
+      title="Настройки ассистента (Скилы)"
+      @update:visible="emit('update:showSettingsModal', $event)"
+    >
+      <div class="settings-content">
+        <div class="form-group">
+          <KitSelect
+            v-model="selectedProfile"
+            :options="profileOptions"
+            size="sm"
+          />
+        </div>
+
+        <div v-if="selectedProfile === 'custom'" class="form-group custom-prompt-group">
+          <textarea
+            v-model="customPromptText"
+            class="custom-textarea"
+            placeholder="Введите ваши инструкции для ассистента..."
+          />
+        </div>
+
+        <div class="settings-actions">
+          <KitBtn
+            variant="tonal"
+            color="primary"
+            size="sm"
+            @click="saveSettings"
+          >
+            Сохранить
+          </KitBtn>
         </div>
       </div>
     </KitDialog>
@@ -157,6 +240,46 @@ const { sessionsList } = storeToRefs(store)
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+
+.settings-content {
+  padding: 0.5rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 320px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.custom-textarea {
+  width: 100%;
+  min-height: 120px;
+  max-height: 250px;
+  padding: 0.75rem;
+  border-radius: 6px;
+  background-color: var(--bg-primary-color);
+  color: var(--fg-primary-color);
+  border: 1px solid var(--border-primary-color);
+  font-family: inherit;
+  font-size: 0.875rem;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.2s;
+
+  &:focus {
+    border-color: var(--fg-accent-color);
+  }
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
 }
 
 .feedback-toast-container {
