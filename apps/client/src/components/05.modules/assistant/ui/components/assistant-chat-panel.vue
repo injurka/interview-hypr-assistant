@@ -31,6 +31,28 @@ watch(() => props.isOpen, (val) => {
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 
+const MAX_TEXTAREA_HEIGHT = 200
+
+function autoResize() {
+  const el = textareaRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  const newHeight = Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)
+  el.style.height = `${newHeight}px`
+  el.style.overflowY = el.scrollHeight > MAX_TEXTAREA_HEIGHT ? 'auto' : 'hidden'
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter') {
+    if (e.ctrlKey) {
+      // Ctrl+Enter → отправить
+      e.preventDefault()
+      sendChat()
+    }
+    // Enter / Shift+Enter → перенос строки (дефолтное поведение textarea)
+  }
+}
+
 watch(isChatPanelOpen, async (val) => {
   if (val !== props.isOpen) {
     emit('update:isOpen', val)
@@ -93,7 +115,8 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
               placeholder="Спросите о чем угодно..."
               rows="1"
               class="chat-textarea"
-              @keydown.enter.prevent="sendChat"
+              @keydown="handleKeydown"
+              @input="autoResize"
             />
           </div>
 
@@ -143,12 +166,12 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
 
 .chat-hub-panel {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.75rem;
   background: var(--bg-secondary-color);
   border: 1px solid var(--border-secondary-color);
   border-radius: 24px;
-  padding: 0.5rem 0.75rem;
+  padding: 0.65rem 0.75rem;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -189,8 +212,10 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
   resize: none;
   min-height: 24px;
   max-height: 200px;
+  height: 24px;
   line-height: 1.5;
   padding: 0;
+  overflow: hidden;
 
   &::placeholder {
     color: var(--fg-muted-color);

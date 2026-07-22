@@ -165,13 +165,14 @@ const {
 }
 
 .prompt-col {
+  margin-top: 8px;
+  height: 20px;
+  width: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.25rem;
   flex-shrink: 0;
   user-select: none;
-  margin-top: 14px;
 }
 
 .query-main {
@@ -222,14 +223,15 @@ const {
 }
 
 .status-icon {
-  font-size: 0.85rem;
+  height: 20px;
+  width: 20px;
   font-weight: 700;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   user-select: none;
-  height: 8px;
+  border-radius: 6px;
 
   &.success {
     color: var(--fg-success-color);

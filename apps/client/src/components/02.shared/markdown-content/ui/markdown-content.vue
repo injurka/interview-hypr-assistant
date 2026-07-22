@@ -426,7 +426,7 @@ onBeforeUnmount(() => {
   }
   ul,
   ol {
-    padding-left: 1.5rem;
+    padding-left: 2rem;
     margin: 0;
     padding-top: 0;
     padding-bottom: 0;
