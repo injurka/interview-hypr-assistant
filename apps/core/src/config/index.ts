@@ -1,41 +1,25 @@
 import type { Config } from '../types'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export function loadConfig(): Config {
   const configPath = join(process.cwd(), 'config.json')
 
-  const defaultConfig: Config = {
-    uiMode: 'native',
-    llm: {
-      provider: 'openai',
-      apiKey: '',
-      apiUrl: '',
-      model: '',
-    },
-    stt: {
-      provider: 'none',
-      apiKey: '',
-      apiUrl: '',
-      model: '',
-    },
-    skillsProfile: 'frontend',
-    customPrompt: '',
-  }
-
-  if (!existsSync(configPath)) {
-    console.warn('⚠️ Файл config.json не найден в корне. Будут использованы настройки по умолчанию.')
-    return defaultConfig
-  }
-
   try {
+    if (!existsSync(configPath)) {
+      copyFileSync(join(process.cwd(), 'config.example.json'), configPath, constants.COPYFILE_EXCL)
+      console.log('Создан apps/core/config.json. Укажите llm.apiKey и перезапустите приложение.')
+    }
     const file = readFileSync(configPath, 'utf-8')
-    const parsed = JSON.parse(file) as Config
+    const parsed = JSON.parse(file.replace(/^\uFEFF/, '')) as Config
 
-    parsed.uiMode = parsed.uiMode || defaultConfig.uiMode
-    parsed.stt = parsed.stt || defaultConfig.stt
-    parsed.skillsProfile = parsed.skillsProfile || defaultConfig.skillsProfile
-    parsed.customPrompt = parsed.customPrompt || defaultConfig.customPrompt
+    if (!parsed.llm?.model || !parsed.llm.apiUrl)
+      throw new Error('Заполните llm.model и llm.apiUrl')
+    if (parsed.audioSource === 'browser' && (!parsed.stt?.apiUrl || parsed.stt.provider === 'none'))
+      throw new Error('Для звука из браузера нужен stt.apiUrl и активный STT')
+    parsed.uiMode ??= process.platform === 'win32' ? 'external' : 'native'
+    parsed.skillsProfile ??= 'frontend'
+    parsed.customPrompt ??= ''
 
     return parsed
   }

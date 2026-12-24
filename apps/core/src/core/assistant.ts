@@ -104,6 +104,8 @@ export class Assistant extends EventEmitter {
     this.finalizedBuffer = []
     this.currentPartial = ''
     this.audioChunks = []
+    this.preBuffer = []
+    this.preBufferLength = 0
 
     if (this.silenceTimer) {
       clearTimeout(this.silenceTimer)

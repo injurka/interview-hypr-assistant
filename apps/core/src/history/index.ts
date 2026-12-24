@@ -73,6 +73,10 @@ db.run(`
 
 let currentSessionId = 'default'
 
+export function getSessionId() {
+  return currentSessionId
+}
+
 export function startNewSession() {
   currentSessionId = Date.now().toString()
 }
@@ -88,12 +92,12 @@ export function appendHistory(
   tokensIn: number | null = null,
   tokensOut: number | null = null,
   image: string | null = null,
-): void {
+): string {
   const insert = db.prepare(`
     INSERT INTO history (session_id, user_input, assistant_response, command_executed, status, context, message_type, llm_model, tokens_in, tokens_out, image) 
     VALUES ($session_id, $user, $assistant, $command, $status, $context, $message_type, $llm_model, $tokens_in, $tokens_out, $image)
   `)
-  insert.run({
+  const result = insert.run({
     $session_id: currentSessionId,
     $user: userText,
     $assistant: assistantResponse,
@@ -106,6 +110,7 @@ export function appendHistory(
     $tokens_out: tokensOut,
     $image: image,
   })
+  return String(result.lastInsertRowid)
 }
 
 export function getHistory(limit = 5): string {
@@ -192,8 +197,8 @@ export function deleteSession(id: string) {
 
 export function deleteMessage(id: number) {
   try {
-    const query = db.prepare(`DELETE FROM history WHERE id = $id`)
-    query.run({ $id: id })
+    const query = db.prepare(`DELETE FROM history WHERE id = $id AND session_id = $session_id`)
+    query.run({ $id: id, $session_id: currentSessionId })
   }
   catch (err) {
     console.error('Failed to delete message', err)

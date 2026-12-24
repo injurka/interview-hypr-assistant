@@ -1,8 +1,5 @@
 {
   "name": "@injurka/interview-hypr-assistant-whisper",
   "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "cd whisper.cpp && ./build/bin/whisper-server -m ../../resources/models/ggml-large-v3-turbo-q5_0.bin -l ru --port 8080"
-  }
+  "type": "module"
 }

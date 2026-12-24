@@ -1,10 +1,12 @@
 /* eslint-disable no-console */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { useBrowserAudio } from './browser-audio'
 
 export type UIState = 'sleeping' | 'listening' | 'thinking' | 'executing' | 'success' | 'error'
 
 export interface UIPayload {
+  historyId?: string
   id?: string
   state: UIState
   text?: string
@@ -18,6 +20,7 @@ export interface UIPayload {
 }
 
 export interface Interaction {
+  historyId?: string
   id: string
   request: string
   response?: string
@@ -66,6 +69,7 @@ interface PausedStatePayload {
 interface ConfigStatePayload {
   state: 'config_state'
   config: {
+    audioSource: string
     skillsProfile: string
     customPrompt: string
   }
@@ -83,11 +87,17 @@ export const useAssistantStore = defineStore('assistant', () => {
   let ws: WebSocket | null = null
   let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
 
+  const browserAudio = ref(false)
+  const audio = useBrowserAudio((data) => {
+    if (!isPaused.value && ws?.readyState === WebSocket.OPEN)
+      ws.send(data)
+  })
+
   function connect() {
     if (ws && ws.readyState !== WebSocket.CLOSED)
       return
 
-    ws = new WebSocket('ws://localhost:8765')
+    ws = new WebSocket('ws://127.0.0.1:8765')
 
     ws.onopen = () => {
       isConnected.value = true
@@ -97,6 +107,7 @@ export const useAssistantStore = defineStore('assistant', () => {
 
     ws.onclose = () => {
       isConnected.value = false
+      audio.stop()
       console.log('WS Disconnected, retrying...')
       if (reconnectTimeout)
         clearTimeout(reconnectTimeout)
@@ -115,7 +126,10 @@ export const useAssistantStore = defineStore('assistant', () => {
   }
 
   function disconnect() {
+    audio.stop()
+    isConnected.value = false
     if (ws) {
+      ws.onclose = null
       ws.close()
       ws = null
     }
@@ -125,11 +139,14 @@ export const useAssistantStore = defineStore('assistant', () => {
 
   function handlePayload(payload: UIPayload | SessionListPayload | SessionLoadedPayload | PausedStatePayload | ConfigStatePayload) {
     if (payload.state === 'paused_state') {
+      if (isPaused.value !== payload.isPaused)
+        audio.reset()
       isPaused.value = payload.isPaused
       return
     }
 
     if (payload.state === 'config_state') {
+      browserAudio.value = payload.config.audioSource === 'browser'
       skillsProfile.value = payload.config.skillsProfile
       customPrompt.value = payload.config.customPrompt
       return
@@ -141,12 +158,14 @@ export const useAssistantStore = defineStore('assistant', () => {
     }
 
     if (payload.state === 'session_loaded') {
+      audio.reset()
       interactions.value = payload.history.map(h => ({
+        historyId: h.id.toString(),
         id: h.id.toString(),
         request: h.user_input,
         response: h.assistant_response,
         state: h.status === 'ok' ? 'success' : 'error',
-        timestamp: new Date(h.timestamp).getTime(),
+        timestamp: new Date(`${h.timestamp.replace(' ', 'T')}Z`).getTime(),
         message_type: h.message_type,
         llm_model: h.llm_model,
         tokens_in: h.tokens_in,
@@ -182,6 +201,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     if (!targetInteraction) {
       interactions.value.push({
         id: standardPayload.id || Math.random().toString(36).slice(2),
+        response: standardPayload.finalResponse,
         request: standardPayload.text || '',
         state: standardPayload.state,
         action: standardPayload.action,
@@ -192,7 +212,7 @@ export const useAssistantStore = defineStore('assistant', () => {
         tokens_out: standardPayload.tokens_out,
         image: standardPayload.image,
       })
-      targetInteraction = interactions.value[interactions.value.length - 1]
+      targetInteraction = interactions.value[interactions.value.length - 1]!
     }
     else {
       if (standardPayload.text)
@@ -213,6 +233,9 @@ export const useAssistantStore = defineStore('assistant', () => {
       if (standardPayload.image)
         targetInteraction.image = standardPayload.image
     }
+
+    if (standardPayload.historyId)
+      targetInteraction.historyId = standardPayload.historyId
 
     if (standardPayload.state === 'listening' || standardPayload.state === 'thinking') {
       currentInteraction.value = targetInteraction
@@ -238,7 +261,9 @@ export const useAssistantStore = defineStore('assistant', () => {
   }
 
   function forceCommit() {
-    sendCommand('commit')
+    if (browserAudio.value)
+      audio.commit()
+    else sendCommand('commit')
   }
 
   function fetchSessions() {
@@ -252,11 +277,13 @@ export const useAssistantStore = defineStore('assistant', () => {
   function removeInteraction(id: string) {
     const index = interactions.value.findIndex(i => i.id === id)
     if (index !== -1) {
+      const historyId = interactions.value[index]?.historyId
       interactions.value.splice(index, 1)
       if (currentInteraction.value?.id === id) {
         currentInteraction.value = null
       }
-      sendCommand('delete_interaction', { id })
+      if (historyId)
+        sendCommand('delete_interaction', { id: historyId })
     }
   }
 
@@ -290,6 +317,11 @@ export const useAssistantStore = defineStore('assistant', () => {
   }
 
   return {
+    browserAudio,
+    capturing: audio.capturing,
+    captureError: audio.captureError,
+    capturePending: audio.pending,
+    toggleCapture: audio.toggleCapture,
     isConnected,
     isPaused,
     interactions,

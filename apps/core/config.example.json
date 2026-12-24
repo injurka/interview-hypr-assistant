@@ -1,15 +1,16 @@
 {
   "uiMode": "external",
+  "audioSource": "browser",
   "llm": {
     "provider": "openai",
-    "apiKey": "...",
+    "apiKey": "",
     "apiUrl": "https://aihubmix.com/v1",
-    "model": "gpt-5.6-luna"
+    "model": "gpt-6-luna"
   },
   "stt": {
-    "provider": "none",
-    "apiKey": "...",
-    "apiUrl": "https://api.openai.com/v1",
-    "model": "whisper-1"
+    "provider": "whisper.cpp",
+    "apiKey": "",
+    "apiUrl": "http://127.0.0.1:8080/inference",
+    "model": "base"
   }
 }

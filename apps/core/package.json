@@ -4,10 +4,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "--------------------------------<    DEV    >--------------------------------": "",
-    "dev": "bun src/index.ts --watch",
+    "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
-    "--------------------------------<   UTILS   >---------------------------------": "",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "bunx tsc --noEmit"

@@ -60,8 +60,19 @@ export class IPCServer extends EventEmitter {
 
   private startExternal() {
     Bun.serve({
+      hostname: '127.0.0.1',
       port: WS_PORT,
+      idleTimeout: 0,
       async fetch(req, server) {
+        const host = req.headers.get('host')
+        const origin = req.headers.get('origin')
+        if (!host || !/^(?:127\.0\.0\.1|localhost):8765$/.test(host))
+          return new Response('Forbidden', { status: 403 })
+        if (origin && !/^http:\/\/(?:localhost|127\.0\.0\.1):(?:8765|5173|4173)$/.test(origin)
+          && !['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'].includes(origin)) {
+          return new Response('Forbidden', { status: 403 })
+        }
+
         // Сначала пытаемся апгрейднуть запрос до WebSocket (для логики ассистента)
         if (server.upgrade(req, { data: {} }))
           return
@@ -87,7 +98,7 @@ export class IPCServer extends EventEmitter {
 
         if (await file.exists()) {
           // Bun.file автоматически подставит нужные заголовки Content-Type (MIME)
-          return new Response(file)
+          return new Response(file, { headers: { 'Content-Security-Policy': 'frame-ancestors \'none\'; object-src \'none\'; base-uri \'none\'; img-src \'self\' data: blob:; connect-src \'self\' ws://127.0.0.1:8765' } })
         }
 
         return new Response('Not Found', { status: 404 })
@@ -97,6 +108,11 @@ export class IPCServer extends EventEmitter {
         close: (ws: ServerWebSocket<unknown>) => this.removeClient(ws),
         message: (ws: ServerWebSocket<unknown>, message: string | Buffer) => {
           try {
+            if (typeof message !== 'string') {
+              if (message.length > 0 && message.length <= 960000 && message.length % 2 === 0)
+                this.emit('audio', Buffer.from(message))
+              return
+            }
             const data = JSON.parse(message.toString())
             if (data.action) {
               this.emit('action', data)
@@ -109,7 +125,7 @@ export class IPCServer extends EventEmitter {
       },
     })
 
-    console.log(`[🔌] IPC Сервер запущен (External). Web UI доступен по адресу: http://localhost:${WS_PORT}`)
+    console.log(`[🔌] IPC Сервер запущен (External). Web UI доступен по адресу: http://127.0.0.1:${WS_PORT}`)
   }
 
   public broadcastUiState(
@@ -122,9 +138,11 @@ export class IPCServer extends EventEmitter {
     llm_model?: string | null,
     tokens_in?: number | null,
     tokens_out?: number | null,
+    historyId?: string,
   ) {
     const payload: UIPayload = {
       id,
+      historyId,
       state,
       text,
       action,

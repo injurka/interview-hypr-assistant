@@ -1,5 +1,4 @@
 import type { Config } from '../types'
-import { writeFileSync } from 'node:fs'
 import { pcmToWav } from './wav'
 
 export async function transcribeAudio(pcmData: Buffer, config: Config): Promise<string> {
@@ -8,24 +7,12 @@ export async function transcribeAudio(pcmData: Buffer, config: Config): Promise<
 
   const wavBuffer = pcmToWav(pcmData)
 
-  // Сохраняем последний аудиозапрос в файл, чтобы ты мог его послушать (Дебаг)
-  try {
-    writeFileSync('/tmp/interview_hypr_debug.wav', wavBuffer)
-  }
-  catch {
-    console.error('[Debug] Не удалось сохранить /tmp/interview_hypr_debug.wav')
-  }
-
-  // В Bun есть встроенная поддержка File/Blob/FormData для fetch запросов
   const blob = new Blob([wavBuffer], { type: 'audio/wav' })
   const formData = new FormData()
 
   formData.append('file', blob, 'command.wav')
   formData.append('model', config.stt.model || 'whisper-1')
   formData.append('language', 'ru')
-  formData.append('temperature', '0')
-
-  // Отключаем галлюцинации Whisper (запрещаем ему фантазировать и "отвечать")
   formData.append('temperature', '0')
 
   // Если в URL уже есть /inference (для whisper.cpp) или /audio/transcriptions (для OpenAI) — оставляем как есть.
@@ -43,6 +30,7 @@ export async function transcribeAudio(pcmData: Buffer, config: Config): Promise<
     method: 'POST',
     headers,
     body: formData,
+    signal: AbortSignal.timeout(120000),
   })
 
   if (!response.ok) {

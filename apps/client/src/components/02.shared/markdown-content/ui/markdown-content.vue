@@ -1,6 +1,7 @@
 <!-- eslint-disable e18e/prefer-static-regex -->
 <script setup lang="ts">
 import type MarkdownIt from 'markdown-it'
+import DOMPurify from 'dompurify'
 import mermaid from 'mermaid'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTextDetection } from '../composables/use-text-detection'
@@ -43,6 +44,7 @@ if (typeof window !== 'undefined' && window.MutationObserver) {
 const { getWordFromEvent } = useTextDetection()
 
 const renderedContent = ref<string>('')
+const safeContent = computed(() => DOMPurify.sanitize(renderedContent.value, { USE_PROFILES: { html: true }, FORBID_TAGS: ['style', 'form'] }))
 const mdInstance = ref<MarkdownIt | null>(null)
 const isLoading = ref<boolean>(true)
 const currentImages = ref<string[]>([])
@@ -57,7 +59,7 @@ function applyMermaidTheme() {
   mermaid.initialize({
     startOnLoad: false,
     theme: theme.value === 'light' ? 'default' : 'dark',
-    securityLevel: 'loose',
+    securityLevel: 'strict',
     fontFamily: '\'Inter\', sans-serif',
   })
 }
@@ -273,7 +275,7 @@ onBeforeUnmount(() => {
         class="markdown-body"
         @click="handleContentClick"
         @mouseup="handleSelection"
-        v-html="renderedContent"
+        v-html="safeContent"
       />
     </Transition>
   </div>

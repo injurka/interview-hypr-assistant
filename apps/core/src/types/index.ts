@@ -1,5 +1,5 @@
 export type LlmProvider = 'openai' | 'ollama'
-export type SttProvider = 'openai' | 'groq' | 'none'
+export type SttProvider = 'openai' | 'groq' | 'whisper.cpp' | 'none'
 
 export interface LlmConfig {
   provider: LlmProvider
@@ -16,6 +16,7 @@ export interface SttConfig {
 }
 
 export interface Config {
+  audioSource?: 'browser' | 'system' | 'none'
   uiMode?: 'native' | 'external'
   llm: LlmConfig
   stt?: SttConfig
@@ -31,6 +32,7 @@ export interface VoskResult {
 export type UIState = 'sleeping' | 'listening' | 'thinking' | 'executing' | 'success' | 'error'
 
 export interface UIPayload {
+  historyId?: string
   id?: string
   state: UIState
   text?: string

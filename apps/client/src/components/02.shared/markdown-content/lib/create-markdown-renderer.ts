@@ -1,6 +1,5 @@
 import type { Highlighter } from 'shiki'
 import MarkdownIt from 'markdown-it'
-// @ts-expect-error no dts
 import MarkdownItAttrs from 'markdown-it-attrs'
 import MarkdownItCollapsible from 'markdown-it-collapsible'
 // @ts-expect-error no dts
@@ -41,53 +40,39 @@ function cleanHtmlBreaksPlugin(md: MarkdownIt) {
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-useless-lazy
     const blockTagRegex = new RegExp(`^<\\/?(?:${blockTags.join('|')})(?:\\s+[^>]*?)?>`, 'i')
 
-    for (let i = 0; i < state.tokens.length; i++) {
-      const token = state.tokens[i]
-
+    for (const [i, token] of state.tokens.entries()) {
       if (token.type === 'inline' && token.children && token.children.length > 0) {
         const children = token.children
 
-        let firstToken = null
-        for (let j = 0; j < children.length; j++) {
-          if (children[j].type !== 'text' || children[j].content.trim() !== '') {
-            firstToken = children[j]
-            break
-          }
-        }
-
-        let lastToken = null
-        for (let j = children.length - 1; j >= 0; j--) {
-          if (children[j].type !== 'text' || children[j].content.trim() !== '') {
-            lastToken = children[j]
-            break
-          }
-        }
+        const visible = (child: typeof children[number]) => child.type !== 'text' || child.content.trim() !== ''
+        const firstToken = children.find(visible)
+        const lastToken = [...children].reverse().find(visible)
 
         const isFullHtmlBlock = firstToken && firstToken.type === 'html_inline' && blockTagRegex.test(firstToken.content.trim())
           && lastToken && lastToken.type === 'html_inline' && blockTagRegex.test(lastToken.content.trim())
 
         if (isFullHtmlBlock) {
-          for (let j = 0; j < children.length; j++) {
-            if (children[j].type === 'softbreak') {
-              children[j].type = 'text'
-              children[j].content = '\n'
+          for (const child of children) {
+            if (child.type === 'softbreak') {
+              child.type = 'text'
+              child.content = '\n'
             }
           }
 
-          if (i > 0 && state.tokens[i - 1].type === 'paragraph_open') {
-            state.tokens[i - 1].hidden = true
-          }
-          if (i < state.tokens.length - 1 && state.tokens[i + 1].type === 'paragraph_close') {
-            state.tokens[i + 1].hidden = true
-          }
+          const open = state.tokens[i - 1]
+          const close = state.tokens[i + 1]
+          if (open?.type === 'paragraph_open')
+            open.hidden = true
+          if (close?.type === 'paragraph_close')
+            close.hidden = true
           continue
         }
 
-        for (let j = 0; j < children.length; j++) {
-          if (children[j].type === 'softbreak') {
+        for (const [j, child] of children.entries()) {
+          if (child.type === 'softbreak') {
             let prevHtml = false
             for (let k = j - 1; k >= 0; k--) {
-              const prev = children[k]
+              const prev = children[k]!
               if (prev.type === 'html_inline') {
                 if (blockTagRegex.test(prev.content.trim()))
                   prevHtml = true
@@ -99,7 +84,7 @@ function cleanHtmlBreaksPlugin(md: MarkdownIt) {
 
             let nextHtml = false
             for (let k = j + 1; k < children.length; k++) {
-              const next = children[k]
+              const next = children[k]!
               if (next.type === 'html_inline') {
                 if (blockTagRegex.test(next.content.trim()))
                   nextHtml = true
@@ -110,8 +95,8 @@ function cleanHtmlBreaksPlugin(md: MarkdownIt) {
             }
 
             if (prevHtml || nextHtml) {
-              children[j].type = 'text'
-              children[j].content = '\n'
+              child.type = 'text'
+              child.content = '\n'
             }
           }
         }

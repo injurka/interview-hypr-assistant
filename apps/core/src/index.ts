@@ -1,5 +1,4 @@
 import type { VoskResult } from './types'
-import { CString, ptr } from 'bun:ffi'
 import { config, saveConfig } from './config'
 import { Assistant } from './core/assistant'
 import {
@@ -8,27 +7,36 @@ import {
   deleteSession,
   getHistoryRaw,
   getSessionHistoryRaw,
+  getSessionId,
   getSessionsList,
   setSessionId,
   startNewSession,
 } from './history'
 import { IPCServer } from './ipc'
 import { processCommandWithLLM } from './llm'
-import { startMic } from './speech/mic'
+import { startLocalWhisper } from './speech/local-whisper'
 import { transcribeAudio } from './speech/stt'
-import { libvosk, recPtr } from './speech/vosk'
 
 const ipc = new IPCServer(config.uiMode)
 export const assistant = new Assistant()
-const mic = startMic()
+const audioSource = config.audioSource ?? (process.platform === 'win32' ? 'none' : 'system')
+let resetRecognizer = () => {}
 
 let isPaused = false
 let currentInteractionId: string | null = null
 
 // --- Bind IPC Events ---
 ipc.on('action', (data) => {
+  if (['load_session', 'delete_session'].includes(data.action) && typeof data.sessionId !== 'string')
+    return
+  if (data.action === 'new_session' || data.action === 'load_session' || (data.action === 'delete_session' && getSessionId() === data.sessionId)) {
+    assistant.reset()
+    resetRecognizer()
+    currentInteractionId = null
+  }
   if (data.action === 'new_session') {
     startNewSession()
+    ipc.broadcast({ state: 'session_loaded', sessionId: getSessionId(), history: [] })
     console.log('[🔌] Новая сессия начата по запросу UI/Web')
   }
   else if (data.action === 'commit') {
@@ -46,23 +54,28 @@ ipc.on('action', (data) => {
   }
   else if (data.action === 'delete_session') {
     deleteSession(data.sessionId)
+    if (getSessionId() === data.sessionId) {
+      startNewSession()
+      ipc.broadcast({ state: 'session_loaded', sessionId: getSessionId(), history: [] })
+    }
     const sessions = getSessionsList()
     ipc.broadcast({ state: 'sessions_list', sessions })
   }
   else if (data.action === 'delete_interaction') {
-    const id = parseInt(data.id, 10)
-    if (!Number.isNaN(id)) {
+    const id = Number(data.id)
+    if (Number.isSafeInteger(id) && id > 0) {
       deleteMessage(id)
     }
   }
   else if (data.action === 'user_message') {
-    handleUserMessage(data.text, data.image, data.id)
+    if (typeof data.text === 'string' && (data.text.trim() || data.image) && (!data.image || (typeof data.image === 'string' && data.image.startsWith('data:image/'))))
+      void handleUserMessage(data.text, data.image, data.id)
   }
   else if (data.action === 'toggle_pause') {
     isPaused = !isPaused
     if (isPaused) {
       assistant.reset()
-      libvosk.symbols.vosk_recognizer_reset(recPtr) // Сброс Vosk
+      resetRecognizer()
       if (currentInteractionId) {
         ipc.broadcastUiState('sleeping', undefined, undefined, undefined, currentInteractionId)
         currentInteractionId = null
@@ -72,9 +85,11 @@ ipc.on('action', (data) => {
     console.log(`[🔌] Распознавание аудио ${isPaused ? 'приостановлено' : 'возобновлено'}`)
   }
   else if (data.action === 'get_config') {
+    ipc.broadcast({ state: 'paused_state', isPaused })
     ipc.broadcast({
       state: 'config_state',
       config: {
+        audioSource,
         skillsProfile: config.skillsProfile || 'frontend',
         customPrompt: config.customPrompt || '',
       },
@@ -90,12 +105,18 @@ ipc.on('action', (data) => {
     ipc.broadcast({
       state: 'config_state',
       config: {
+        audioSource,
         skillsProfile: config.skillsProfile || 'frontend',
         customPrompt: config.customPrompt || '',
       },
     })
     console.log(`[🔌] Настройки профиля сохранены: ${data.profile}`)
   }
+})
+
+ipc.on('audio', (audio: Buffer) => {
+  if (audioSource === 'browser' && !isPaused)
+    assistant.emit('silence_detected', '', audio)
 })
 
 // --- Bind Assistant Events ---
@@ -117,13 +138,14 @@ assistant.on('speech_final', (text) => {
 
 assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
   // Очищаем внутренний граф Vosk, чтобы он не тянул хвосты фразы в следующий запрос
-  libvosk.symbols.vosk_recognizer_reset(recPtr)
+  resetRecognizer()
 
-  const interactionId = currentInteractionId
+  const sessionId = getSessionId()
+  const interactionId = currentInteractionId || crypto.randomUUID()
   currentInteractionId = null
   process.stdout.write('\n')
 
-  if (!voskText) {
+  if (!voskText && !audio.length) {
     ipc.broadcastUiState('sleeping', undefined, undefined, undefined, interactionId || undefined)
     return
   }
@@ -141,6 +163,8 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
     try {
       const sttStart = performance.now()
       const sttText = await transcribeAudio(audio, config)
+      if (sessionId !== getSessionId())
+        return
       sttTime = performance.now() - sttStart
       finalCommand = sttText.trim()
 
@@ -152,6 +176,8 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
       console.log(`[⚡] STT распознал: "${finalCommand}"`)
     }
     catch (e) {
+      if (sessionId !== getSessionId())
+        return
       console.error('[Error] STT API:', e)
       ipc.broadcastUiState('error', 'Ошибка STT', undefined, String(e), interactionId || undefined)
       return
@@ -185,10 +211,14 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
     console.log(`  - Итого: ${totalTime.toFixed(2)} мс`)
 
     console.log('✅ Итоговый ответ:', response, '\n')
-    appendHistory(finalCommand, response, '', 'ok', '{}', 'voice', model, tokensIn, tokensOut)
-    ipc.broadcastUiState('success', finalCommand, undefined, response, interactionId || undefined, 'voice', model, tokensIn, tokensOut)
+    if (sessionId !== getSessionId())
+      return
+    const historyId = appendHistory(finalCommand, response, '', 'ok', '{}', 'voice', model, tokensIn, tokensOut)
+    ipc.broadcastUiState('success', finalCommand, undefined, response, interactionId || undefined, 'voice', model, tokensIn, tokensOut, historyId)
   }
   catch (e: any) {
+    if (sessionId !== getSessionId())
+      return
     console.error('❌ Фатальная ошибка при обращении к LLM:', e)
     const errMessage = e instanceof Error ? e.message : String(e)
     const displayMsg = errMessage.includes('fetch')
@@ -200,6 +230,7 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
 
 async function handleUserMessage(text: string, imageBase64?: string, id?: string) {
   const interactionId = id || Math.random().toString(36).slice(2)
+  const sessionId = getSessionId()
   const messageType = imageBase64 ? 'user_image' : 'user_text'
 
   let content: string | import('./types').ChatMessageContentPart[] = text
@@ -231,10 +262,14 @@ async function handleUserMessage(text: string, imageBase64?: string, id?: string
     const { text: response, model, tokensIn, tokensOut } = await processCommandWithLLM(content, history, config)
 
     console.log('✅ Итоговый ответ (User UI):', response, '\n')
-    appendHistory(text || 'Изображение', response, '', 'ok', '{}', messageType, model, tokensIn, tokensOut, imageBase64)
-    ipc.broadcastUiState('success', text || 'Изображение', undefined, response, interactionId, messageType, model, tokensIn, tokensOut)
+    if (sessionId !== getSessionId())
+      return
+    const historyId = appendHistory(text || 'Изображение', response, '', 'ok', '{}', messageType, model, tokensIn, tokensOut, imageBase64)
+    ipc.broadcastUiState('success', text || 'Изображение', undefined, response, interactionId, messageType, model, tokensIn, tokensOut, historyId)
   }
   catch (e: any) {
+    if (sessionId !== getSessionId())
+      return
     console.error('❌ Ошибка при обращении к LLM (User UI):', e)
     const errMessage = e instanceof Error ? e.message : String(e)
     ipc.broadcastUiState('error', text || 'Изображение', undefined, errMessage, interactionId, messageType)
@@ -243,8 +278,15 @@ async function handleUserMessage(text: string, imageBase64?: string, id?: string
 
 // --- Start Application ---
 ipc.start()
+if (audioSource !== 'none')
+  startLocalWhisper(config.stt)
 
 async function startListening() {
+  const { startMic } = await import('./speech/mic')
+  const { libvosk, recPtr } = await import('./speech/vosk')
+  const { CString, ptr } = await import('bun:ffi')
+  resetRecognizer = () => libvosk.symbols.vosk_recognizer_reset(recPtr)
+  const mic = startMic()
   for await (const chunk of mic.stdout) {
     if (isPaused)
       continue
@@ -258,6 +300,8 @@ async function startListening() {
       buffer.length,
     )
 
+    if (isFinal < 0)
+      throw new Error('Ошибка Vosk')
     let resultStr = ''
     if (isFinal) {
       const resultPtr = libvosk.symbols.vosk_recognizer_result(recPtr)!
@@ -272,7 +316,12 @@ async function startListening() {
     const text = (result.text || result.partial || '').toLowerCase()
     assistant.processText(text, Boolean(isFinal))
   }
+  throw new Error('Захват звука завершён. Проверьте parec и pactl.')
 }
 
-startListening()
-console.log(`🎤 Готово! LLM: [${config.llm.provider}]. STT: [${config.stt?.provider || 'none'}]. Ожидание команды...`)
+if (audioSource === 'system') {
+  void startListening().catch((error) => {
+    console.error(error)
+    process.exit(1)
+  })
+}

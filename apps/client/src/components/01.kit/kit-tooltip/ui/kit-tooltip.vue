@@ -72,7 +72,7 @@ const arrowStyle = computed(() => {
     right: 'left',
     bottom: 'top',
     left: 'right',
-  }[finalPlacement.value.split('-')[0]]
+  }[finalPlacement.value.split('-')[0] ?? 'top']
 
   return {
     left: arrowX != null ? `${arrowX}px` : '',

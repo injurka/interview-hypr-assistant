@@ -14,7 +14,7 @@ const appVersion = process.env.VITE_APP_VERSION || '1.0.0'
 
 export default defineConfig({
   experimental: {
-    bundledDev: true,
+    bundledDev: !process.env.VITEST,
   },
 
   base: '/',

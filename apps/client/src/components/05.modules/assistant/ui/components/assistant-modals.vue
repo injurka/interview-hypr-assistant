@@ -91,7 +91,7 @@ function saveSettings() {
               variant="text"
               color="error"
               size="xs"
-              icon="material-symbols:delete-outline"
+              icon="mdi:delete-outline"
               title="Удалить чат"
               @click.stop="store.deleteSession(session.session_id)"
             />

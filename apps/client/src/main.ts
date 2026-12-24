@@ -1,5 +1,6 @@
 import { addCollection } from '@iconify/vue'
 import { createApp } from 'vue'
+import icons from '~/assets/icons-bundle.json'
 import app from './app.vue'
 
 import '~/assets/scss/global.scss'
@@ -15,8 +16,5 @@ const pinia = createPinia()
 vueApp.use(pinia)
 
 // 3. Монтируем приложение
+addCollection(icons)
 vueApp.mount('#app')
-
-import('~/assets/icons-bundle.json').then((module) => {
-  addCollection(module.default)
-})

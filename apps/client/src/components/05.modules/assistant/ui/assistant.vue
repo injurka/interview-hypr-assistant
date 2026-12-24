@@ -53,8 +53,9 @@ useEventListener('keydown', (e: KeyboardEvent) => {
 
   if (e.shiftKey && (key === 'z' || key === 'я' || code === 'KeyZ')) {
     const active = interactions.value.find(i => i.state === 'listening')
-    if (active) {
-      active.state = 'thinking'
+    if (active || (store.capturing && !isPaused.value)) {
+      if (active)
+        active.state = 'thinking'
       store.forceCommit()
       showFeedback('mdi:check-circle', 'Отправлено на генерацию')
       e.preventDefault()
@@ -93,7 +94,7 @@ useEventListener('keydown', (e: KeyboardEvent) => {
       @force-commit="store.forceCommit(); showFeedback('mdi:check-circle', 'Отправлено на генерацию')"
       @toggle-pause="store.togglePause(); showFeedback(!isPaused ? 'mdi:pause-circle' : 'mdi:play-circle', !isPaused ? 'Приостановлено' : 'Возобновлено')"
       @toggle-chat-panel="isChatPanelOpen = !isChatPanelOpen"
-      @settings-saved="showFeedback('material-symbols:check-circle', 'Настройки скилов сохранены')"
+      @settings-saved="showFeedback('mdi:check-circle', 'Настройки скилов сохранены')"
     />
 
     <div ref="scrollContainer" class="logs-container-wrapper">

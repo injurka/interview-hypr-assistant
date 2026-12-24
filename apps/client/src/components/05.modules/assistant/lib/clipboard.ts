@@ -25,7 +25,7 @@ export function extractImageFromClipboard(e: ClipboardEvent): File | null {
   const items = e.clipboardData?.items
   if (items) {
     for (let i = 0; i < items.length; i++) {
-      const item = items[i]
+      const item = items[i]!
       const type = item.type.toLowerCase()
       if (type.startsWith('image/')) {
         return item.getAsFile()

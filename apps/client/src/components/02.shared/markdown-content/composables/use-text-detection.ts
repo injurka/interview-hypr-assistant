@@ -67,8 +67,8 @@ export function useTextDetection() {
     // 3. Проверяем, попали ли мы вообще в валидный символ или его соседа
     let scanIndex = globalIndex!
 
-    if (!isValidChar(fullText[scanIndex])) {
-      if (scanIndex > 0 && isValidChar(fullText[scanIndex - 1])) {
+    if (!isValidChar(fullText.charAt(scanIndex))) {
+      if (scanIndex > 0 && isValidChar(fullText.charAt(scanIndex - 1))) {
         scanIndex--
       }
       else {
@@ -80,11 +80,11 @@ export function useTextDetection() {
     let start = scanIndex
     let end = scanIndex
 
-    while (start > 0 && isValidChar(fullText[start - 1])) {
+    while (start > 0 && isValidChar(fullText.charAt(start - 1))) {
       start--
     }
 
-    while (end < fullText.length && isValidChar(fullText[end])) {
+    while (end < fullText.length && isValidChar(fullText.charAt(end))) {
       end++
     }
 

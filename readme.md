@@ -1,120 +1,116 @@
-# interview-hypr-assistant
+# Interview Hypr Assistant
 
-Голосовой ассистент для Linux (оптимизирован для Hyprland), предназначенный для помощи на собеседованиях. Проект построен по принципу монорепозитория на базе **Bun Workspaces** и состоит из нескольких ключевых компонентов.
+Локальный ассистент для Windows и Linux. [Ядро на Bun](apps/core) раздаёт [веб-клиент на Vue](apps/client), хранит историю в SQLite и отправляет вопросы в AIHubMix. Для голосового ввода браузер захватывает звук, а локальный сервер Whisper переводит речь в текст.
 
----
+## Первый запуск из Git
 
-## 🛠 Архитектура проекта
+Нужны [Git](https://git-scm.com/downloads), [Bun](https://bun.sh/docs/installation), [Node.js](https://nodejs.org/) версии 24.12 или новее и Chrome либо Edge. Сборка проверена с Bun 1.4.5 и Node.js 24.14.1. Для веб-клиента GTK и Tauri не нужны.
 
-Проект разделен на три основных приложения в директории `apps/`:
+В PowerShell на Windows или в терминале Linux выполните следующие команды. Если репозиторий уже клонирован, начните с установки зависимостей в его корне.
 
-1. **[apps/core](file:///home/injurka/my/interview-hypr-assistant/apps/core)** — системный демон (Backend).
-   - **Стек:** Bun, TypeScript, Vosk (через `bun:ffi`), OpenAI / Ollama API.
-   - **Функционал:** Захват системного аудиопотока, локальное распознавание речи (Vosk), детекция тишины, обращение к внешнему/локальному STT (Whisper) и отправка промптов в LLM.
-   - **IPC Транспорт:** 
-     - Unix-сокет `/tmp/interview_hypr_ipc.sock` для отправки состояния в GUI.
-     - WebSocket-сервер `ws://localhost:8765` для общения с Web/Tauri-интерфейсом.
+```sh
+git clone https://github.com/injurka/interview-hypr-assistant.git
+cd interview-hypr-assistant
+bun install --frozen-lockfile --filter './apps/client' --filter './apps/core'
+bun start
+```
 
-2. **[apps/gtk](file:///home/injurka/my/interview-hypr-assistant/apps/gtk)** — оверлей/виджет на рабочем столе (OSD).
-   - **Стек:** AGS (Aylur's Gtk Shell), Astal, GTK4, TypeScript, SCSS.
-   - **Функционал:** Легковесный виджет, отображающий текущий статус прослушивания и распознанный текст прямо на экране.
-   - **Интеграция:** Подключается к Unix-сокету демона.
+При первом запуске ядро создаст `apps/core/config.json` из [шаблона](apps/core/config.example.json). Откройте этот файл, впишите свой ключ [AIHubMix](https://aihubmix.com/) в `llm.apiKey` и проверьте доступность `llm.model` в [каталоге](https://aihubmix.com/models). Оставьте `stt.apiKey` пустым. Сохраните изменения, остановите приложение через Ctrl+C и снова выполните `bun start`.
 
-3. **[apps/client](file:///home/injurka/my/interview-hypr-assistant/apps/client)** — панель управления (Web UI & Desktop App).
-   - **Стек:** Vue 3 (Vapor Mode), Vite, TypeScript, Pinia, Sass, Tauri v2.
-   - **Функционал:** Интерфейс для просмотра логов в реальном времени, истории диалогов и тонкой настройки ассистента.
+## Обычный запуск
 
-4. **[apps/whisper](file:///home/injurka/my/interview-hypr-assistant/apps/whisper)** — локальный сервер распознавания речи на базе `whisper.cpp`.
-   - **Назначение:** Высокоточный STT.
-   - **Инструкции по сборке:** см. [apps/whisper/readme.md](file:///home/injurka/my/interview-hypr-assistant/apps/whisper/readme.md).
+```sh
+bun start
+```
 
----
+Команда собирает клиент и запускает ядро. Если сервер Whisper и модель установлены по инструкции ниже, ядро запустит и распознавание. Без них работает текстовый чат.
 
-## 📋 Системные требования
+Откройте **[http://127.0.0.1:8765](http://127.0.0.1:8765)**. Когда появится Connected, нажмите Shift+C, введите вопрос и отправьте его через Ctrl+Enter. Ответ модели подтверждает, что ключ и модель работают. Для чата Whisper запускать не нужно.
 
-Для запуска и работы проекта вам понадобятся:
-- **Операционная система:** Linux (проект использует Unix-сокеты и системные утилиты Linux).
-- **Среда выполнения:** [Bun](https://bun.sh/) версии `1.1.30` или выше.
-- **Аудио-утилиты:** `parec` и `pactl` (из пакета `pulseaudio-utils` или совместимые с `pipewire-pulse`) для захвата аудио.
-- **Для GUI (AGS):** В системе должен быть установлен [Aylur's Gtk Shell (AGS)](https://github.com/Aylur/ags).
-- **Для сборки Whisper:** `cmake` и компилятор C/C++.
+## Голосовой ввод
 
----
+Git содержит код ассистента. Для распознавания речи отдельно понадобятся [whisper.cpp](https://github.com/ggml-org/whisper.cpp), многоязычная модель и инструменты сборки. Если у вас уже работает Whisper на `http://127.0.0.1:8080/inference`, переходите к захвату звука.
 
-## 🚀 Быстрый старт
+Установите [CMake](https://cmake.org/download/). На Windows нужны Visual Studio Build Tools с компонентами «Разработка классических приложений на C++», на Linux — компилятор C++ и Make. Команды ниже рассчитаны на CPU.
 
-### 1. Установка зависимостей монорепозитория
-Установите пакеты для всех рабочих пространств из корня проекта:
+### Сборка сервера один раз
+
+Из корня проекта выполните на обеих системах следующие команды.
+
+```sh
+git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git apps/whisper/whisper.cpp
+cmake -S apps/whisper/whisper.cpp -B apps/whisper/whisper.cpp/build -DCMAKE_BUILD_TYPE=Release
+cmake --build apps/whisper/whisper.cpp/build --config Release --target whisper-server --parallel
+```
+
+### Модель
+
+Скачайте [ggml-base.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin) один раз. Для русского языка нужна многоязычная версия без суффикса `.en`. Выберите команду для своей системы.
+
+**Windows · PowerShell**
+
+```powershell
+New-Item -ItemType Directory -Force apps/resources/models
+curl.exe -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin -o apps/resources/models/ggml-base.bin
+```
+
+**Linux**
+
 ```bash
-bun install
+mkdir -p apps/resources/models
+curl -fL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin -o apps/resources/models/ggml-base.bin
 ```
 
-### 2. Сборка локального сервера Whisper
-Скомпилируйте `whisper-server` (подробности в [readme.md](file:///home/injurka/my/interview-hypr-assistant/apps/whisper/readme.md)):
-```bash
-cd apps/whisper/whisper.cpp
-cmake -B build -DGGML_VULKAN=1 -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target whisper-server -j$(nproc)
-cd ../../..
+### Захват звука
+
+1. Перезапустите приложение через `bun start` и дождитесь загрузки модели. Откройте веб-клиент и нажмите **Захватить звук**.
+2. Выберите вкладку с речью и включите передачу её звука. Для другого приложения выберите весь экран и включите системный звук, если браузер предлагает эту опцию. На Linux доступность системного звука зависит от окружения.
+3. После паузы примерно в 1,5 секунды фраза отправится на распознавание. Непрерывная речь делится на фрагменты до 30 секунд. Кнопка **Остановить звук** завершает захват.
+
+| Клавиши | Действие |
+| --- | --- |
+| Shift+C | Открыть или закрыть чат |
+| Ctrl+Enter | Отправить текст из поля ввода |
+| Shift+Z | Отправить текущий фрагмент речи |
+| Shift+X | Приостановить или возобновить распознавание |
+
+Сочетания с Shift работают на активной странице вне поля ввода.
+
+### Нативный захват в Linux
+
+Чтобы слушать выход устройства через PulseAudio или PipeWire с поддержкой PulseAudio, установите `parec` и `pactl`. Поместите содержимое [русской модели Vosk](https://alphacephei.com/vosk/models) в `apps/resources/models/vosk/` так, чтобы внутри находились каталоги `am` и `conf`. Библиотека `apps/resources/libvosk.so` уже в репозитории.
+
+Установите `audioSource` в `"system"` и сохраните `uiMode: "external"` для веб-клиента. Для распознавания только через Vosk задайте `stt.provider` равным `"none"`. Для уточнения текста через Whisper оставьте секцию `stt` из шаблона. Перезапустите ядро. В этом режиме захват начинается автоматически.
+
+## Обновление
+
+Для обновления остановите приложение и выполните из корня проекта следующие команды. Личный `config.json` повторно копировать не нужно.
+
+```sh
+git pull --ff-only
+bun install --frozen-lockfile --filter './apps/client' --filter './apps/core'
+bun start
 ```
-*Убедитесь, что модель распознавания речи лежит по пути `apps/resources/models/ggml-large-v3-turbo-q5_0.bin`.*
 
-### 3. Конфигурация
-Создайте файл конфигурации для демона:
-```bash
-cp apps/core/config.example.json apps/core/config.json
-```
-Отредактируйте [apps/core/config.json](file:///home/injurka/my/interview-hypr-assistant/apps/core/config.json), указав ваши API-ключи для LLM (например, OpenAI, Ollama или AIHubMix).
+## Диагностика
 
-### 4. Запуск
+- **Disconnected** — проверьте окно ядра, адрес и порт 8765. Если страница не открывается, проверьте вывод `bun start`.
+- **401/403 от AIHubMix** — проверьте `llm.apiKey` и доступ к модели. Статус Connected показывает только связь браузера с ядром.
+- **Ошибка STT** — проверьте в терминале вывод [whisper-server](https://github.com/ggml-org/whisper.cpp/tree/master/examples/server) и адрес `stt.apiUrl`. Если кнопка захвата отсутствует, проверьте `audioSource: "browser"` и перезапустите ядро.
+- **Нет текста** — проверьте, включена ли передача звука при выборе вкладки, есть ли речь и снята ли пауза.
 
-Все основные команды запускаются из корня проекта через [package.json](file:///home/injurka/my/interview-hypr-assistant/package.json):
+## Данные
 
-* **Быстрая сборка и локальный запуск всего стека в Web (Production):**
-  Скрипт соберет все приложения и запустит Core, Whisper-сервер и превью Web UI параллельно:
-  ```bash
-  ./deploy.sh
-  # или
-  bun run prod
-  ```
-* **Демон + Whisper-сервер (без Web UI):**
-  ```bash
-  bun run start
-  ```
-* **Режим разработки (Core + Web UI):**
-  ```bash
-  bun run dev:web
-  ```
-* **Запуск графического оверлея (AGS):**
-  ```bash
-  cd apps/gtk
-  bun run dev
-  ```
-* **Разработка десктопного Tauri-клиента:**
-  ```bash
-  bun run dev:tauri
-  ```
+При настройках из шаблона звук распознаётся локально. Клиент отключает видеодорожку. В AIHubMix уходят текст вопроса, системная инструкция, до трёх предыдущих пар вопрос–ответ и прикреплённое к текущему запросу изображение. Запросы могут быть платными. Используйте захват с согласия участников.
 
----
+Ключ хранится в `apps/core/config.json`, диалоги и вложения — в `apps/resources/data/history.sqlite`. Текст также выводится в консоль. Не публикуйте личную конфигурацию, базу или логи.
 
-## 🖥 Интеграция в Hyprland / Linux Desktop
+## Разработка и проверки
 
-Для удобного запуска вы можете использовать приложение напрямую из вашего лаунчера (Rofi / Wofi / Kickoff и др.) или настроить горячую клавишу.
-
-### 1. Запуск через Лаунчер приложений (.desktop)
-Файл ярлыка автоматически создан в вашей системе по пути `~/.local/share/applications/interview-hypr-assistant.desktop`.
-Теперь приложение **Interview Hypr Assistant** доступно в списке установленных программ. При запуске оно автоматически откроет окно терминала с логами и поднимет все веб-сервисы.
-
-### 2. Настройка горячей клавиши в Hyprland
-Добавьте следующую строчку в ваш файл конфигурации `~/.config/hypr/hyprland.conf` для быстрого запуска (например, через эмулятор терминала `kitty`):
-```ini
-bind = $mainMod SHIFT, I, exec, kitty --title "Interview Hypr Assistant" -e bash -c "cd /home/injurka/my/interview-hypr-assistant && ./deploy.sh"
-```
-*(Замените `kitty` на ваш любимый эмулятор терминала, если используете другой).*
-
----
-
-## 🧹 Линтинг и проверка типов
-Перед отправкой коммитов обязательно проверяйте проект:
-* Запуск линтера с авто-исправлением: `bun run lint`
-* Проверка типов: `bun run typecheck`
+| Команда | Назначение |
+| --- | --- |
+| `bun start` | Собрать клиент и запустить приложение на порту 8765 |
+| `bun dev` | Запустить ядро и Vite с обновлением при изменениях. Откройте [порт 5173](http://127.0.0.1:5173) |
+| `bun run lint` | Проверить код Core и Client |
+| `bun run typecheck` | Проверить типы Core и Client |
+| `bun run test` | Запустить тесты Core и Client. Сначала освободите порт 8765 |

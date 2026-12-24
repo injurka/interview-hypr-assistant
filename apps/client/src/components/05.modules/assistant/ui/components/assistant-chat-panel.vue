@@ -2,6 +2,8 @@
 import { useEventListener } from '@vueuse/core'
 import { nextTick, ref, watch } from 'vue'
 import { KitBtn } from '~/components/01.kit'
+import { useAssistantStore } from '~/components/04.features/assistant/store/assistant.store'
+
 import { useChatPanel } from '../../composables/use-chat-panel'
 import { extractImageFromClipboard } from '../../lib/clipboard'
 
@@ -13,6 +15,8 @@ const emit = defineEmits<{
   (e: 'update:isOpen', value: boolean): void
   (e: 'send', text: string, image?: string): void
 }>()
+
+const store = useAssistantStore()
 
 const {
   isChatPanelOpen,
@@ -35,7 +39,8 @@ const MAX_TEXTAREA_HEIGHT = 200
 
 function autoResize() {
   const el = textareaRef.value
-  if (!el) return
+  if (!el)
+    return
   el.style.height = 'auto'
   const newHeight = Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)
   el.style.height = `${newHeight}px`
@@ -44,7 +49,7 @@ function autoResize() {
 
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'Enter') {
-    if (e.ctrlKey) {
+    if (e.ctrlKey && store.isConnected) {
       // Ctrl+Enter → отправить
       e.preventDefault()
       sendChat()
@@ -101,13 +106,13 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
         <div class="chat-hub-panel">
           <div class="chat-actions-left">
             <input ref="fileInput" type="file" style="display: none" accept="image/*" @change="handleFileUpload">
-            <KitBtn class="chat-icon-btn" variant="text" color="secondary" icon="material-symbols:attach-file" title="Прикрепить" @click="() => fileInput?.click()" />
+            <KitBtn class="chat-icon-btn" variant="text" color="secondary" icon="mdi:paperclip" title="Прикрепить" @click="() => fileInput?.click()" />
           </div>
 
           <div class="chat-input-core">
             <div v-if="chatImage" class="chat-image-preview">
               <img :src="chatImage" alt="preview">
-              <KitBtn variant="text" color="error" size="xs" icon="material-symbols:close" class="remove-image" @click="chatImage = null" />
+              <KitBtn variant="text" color="error" size="xs" icon="mdi:close" class="remove-image" @click="chatImage = null" />
             </div>
             <textarea
               ref="textareaRef"
@@ -121,7 +126,7 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
           </div>
 
           <div class="chat-actions-right">
-            <KitBtn class="chat-icon-btn" color="primary" variant="text" icon="material-symbols:send" @click="sendChat" />
+            <KitBtn class="chat-icon-btn" color="primary" variant="text" icon="mdi:send" :disabled="!store.isConnected" @click="sendChat" />
           </div>
         </div>
       </div>
@@ -132,7 +137,7 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
       <KitBtn
         color="secondary"
         size="lg"
-        icon="material-symbols:chat"
+        icon="mdi:chat"
         class="chat-fab"
         @click="toggleChatPanel"
       />

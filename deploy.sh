@@ -1,5 +1,5 @@
 #!/bin/bash
-# Сборка проекта и запуск всех сервисов локально в режиме Production (Core + Whisper + Web UI)
+# Совместимость с установленным ярлыком Linux.
 
 # Функция для вывода ошибки и ожидания нажатия клавиши перед выходом
 fail() {
@@ -39,9 +39,4 @@ if ! command -v bun &> /dev/null; then
     fail
 fi
 
-echo "📦 Сборка всех компонентов монорепозитория..."
-bun run build || fail
-
-echo "🚀 Запуск сервисов (Backend, STT и Web-превью)..."
-bun run --parallel start:core start:stt start:web || fail
-
+bun start || fail

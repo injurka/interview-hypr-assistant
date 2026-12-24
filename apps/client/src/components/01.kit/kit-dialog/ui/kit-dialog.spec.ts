@@ -142,7 +142,9 @@ describe('kit-dialog.vue', () => {
     // Provide offset greater than target size
     Object.defineProperty(overlay.element, 'clientWidth', { value: 100 })
     Object.defineProperty(overlay.element, 'clientHeight', { value: 100 })
-    await overlay.trigger('mousedown', { offsetX: 150, offsetY: 150 })
+    const event = new MouseEvent('mousedown')
+    Object.defineProperties(event, { offsetX: { value: 150 }, offsetY: { value: 150 } })
+    overlay.element.dispatchEvent(event)
     expect(wrapper.emitted('update:visible')).toBeFalsy()
   })
 

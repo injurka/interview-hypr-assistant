@@ -71,7 +71,7 @@ const {
                 variant="text"
                 color="secondary"
                 size="xs"
-                :icon="collapsedItems.has(item.id) ? 'material-symbols:expand-more' : 'material-symbols:expand-less'"
+                :icon="collapsedItems.has(item.id) ? 'mdi:chevron-down' : 'mdi:chevron-up'"
                 :title="collapsedItems.has(item.id) ? 'Развернуть' : 'Свернуть'"
                 @click="toggleCollapse(item.id)"
               />
@@ -79,7 +79,7 @@ const {
                 variant="text"
                 color="error"
                 size="xs"
-                icon="material-symbols:delete-outline"
+                icon="mdi:delete-outline"
                 title="Удалить"
                 @click="confirmDelete(item.id)"
               />

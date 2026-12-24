@@ -21,8 +21,7 @@ describe('dialog-resize-handles.vue', () => {
       const el = wrapper.find(`.resize-handle.${handle}`)
       expect(el.exists()).toBe(true)
 
-      const evt = new MouseEvent('mousedown')
-      await el.trigger('mousedown', evt)
+      await el.trigger('mousedown')
 
       const emitted = wrapper.emitted('resize')
       expect(emitted).toBeTruthy()

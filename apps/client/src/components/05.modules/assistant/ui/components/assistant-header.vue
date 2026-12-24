@@ -38,6 +38,10 @@ const activeProfileLabel = computed(() => {
       </div>
     </div>
     <div class="header-actions">
+      <span v-if="store.captureError" role="alert">{{ store.captureError }}</span>
+      <KitBtn v-if="isConnected && store.browserAudio" size="sm" :disabled="store.capturePending" @click="store.toggleCapture">
+        {{ store.capturing ? "Остановить звук" : "Захватить звук" }}
+      </KitBtn>
       <div class="status" :class="{ connected: isConnected && !isPaused, paused: isPaused }">
         <span class="indicator" />
         {{ isPaused ? 'Paused' : (isConnected ? 'Connected' : 'Disconnected') }}
@@ -49,25 +53,25 @@ const activeProfileLabel = computed(() => {
             variant="outlined"
             color="secondary"
             size="sm"
-            icon="material-symbols:more-vert"
+            icon="mdi:dots-vertical"
             title="Меню"
           />
         </template>
 
         <button class="dropdown-item" @click="emit('openSettings')">
-          <Icon icon="material-symbols:settings-outline" class="item-icon" />
+          <Icon icon="mdi:cog-outline" class="item-icon" />
           <span>Настройки</span>
         </button>
         <button class="dropdown-item" @click="emit('openHotkeys')">
-          <Icon icon="material-symbols:keyboard-outline" class="item-icon" />
+          <Icon icon="mdi:keyboard-outline" class="item-icon" />
           <span>Хоткеи</span>
         </button>
         <button class="dropdown-item" @click="emit('openSessions')">
-          <Icon icon="material-symbols:history" class="item-icon" />
+          <Icon icon="mdi:history" class="item-icon" />
           <span>Сессии</span>
         </button>
         <button class="dropdown-item" @click="store.startNewSession">
-          <Icon icon="material-symbols:add" class="item-icon" />
+          <Icon icon="mdi:plus" class="item-icon" />
           <span>Новая сессия</span>
         </button>
       </KitDropdown>
