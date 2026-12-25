@@ -33,10 +33,6 @@ watch(isChatPanelOpen, async (isOpen) => {
   }
 })
 
-function handleSendChat(text: string, image?: string) {
-  store.sendUserMessage(text, image)
-}
-
 useEventListener('keydown', (e: KeyboardEvent) => {
   // Блокируем хоткеи, если пользователь печатает в поле ввода
   const activeEl = document.activeElement as HTMLElement | null
@@ -98,16 +94,10 @@ useEventListener('keydown', (e: KeyboardEvent) => {
     />
 
     <div ref="scrollContainer" class="logs-container-wrapper">
-      <AssistantChatList
-        :show-feedback="showFeedback"
-        :is-chat-panel-open="isChatPanelOpen"
-      />
+      <AssistantChatList :show-feedback="showFeedback" />
     </div>
 
-    <AssistantChatPanel
-      v-model:is-open="isChatPanelOpen"
-      @send="handleSendChat"
-    />
+    <AssistantChatPanel v-model:is-open="isChatPanelOpen" />
   </div>
 </template>
 

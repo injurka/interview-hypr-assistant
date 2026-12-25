@@ -31,9 +31,11 @@ const activeProfileLabel = computed(() => {
 })
 
 const connectionLabel = computed(() => {
+  if (!isConnected.value)
+    return 'Disconnected'
   if (isPaused.value)
     return 'Paused'
-  return isConnected.value ? 'Connected' : 'Disconnected'
+  return 'Connected'
 })
 </script>
 
@@ -60,7 +62,7 @@ const connectionLabel = computed(() => {
       >
         {{ store.capturing ? "Остановить звук" : "Захватить звук" }}
       </KitBtn>
-      <div class="status" :class="{ connected: isConnected && !isPaused, paused: isPaused }" :title="connectionLabel">
+      <div class="status" :class="{ connected: isConnected && !isPaused, paused: isConnected && isPaused }" :title="connectionLabel">
         <span class="indicator" />
         <span class="status-label">{{ connectionLabel }}</span>
       </div>

@@ -1,4 +1,4 @@
-import type { VoskResult } from './types'
+import type { ChatMessageContentPart, UIPayload, VoskResult } from './types'
 import { config, saveConfig } from './config'
 import { Assistant } from './core/assistant'
 import {
@@ -24,19 +24,65 @@ let resetRecognizer = () => {}
 
 let isPaused = false
 let currentInteractionId: string | null = null
+let sessionRevision = 0
+
+function getSessionState() {
+  const sessionId = getSessionId()
+  return {
+    sessionId,
+    history: getSessionHistoryRaw(sessionId),
+    pending: ipc.getPendingInteractions(),
+  }
+}
+
+function finishInteraction(
+  id: string,
+  text: string,
+  response: string,
+  state: 'success' | 'error',
+  messageType: NonNullable<UIPayload['message_type']>,
+  result?: Awaited<ReturnType<typeof processCommandWithLLM>>,
+  image?: string,
+) {
+  let historyId: string | undefined
+  const { model = null, tokensIn = null, tokensOut = null } = result ?? {}
+  try {
+    historyId = appendHistory(text, response, '', state === 'success' ? 'ok' : 'error', '{}', messageType, model, tokensIn, tokensOut, image ?? null, id)
+  }
+  catch (error) {
+    console.error('Ошибка сохранения истории:', error)
+  }
+  ipc.broadcastUiState({
+    id,
+    historyId,
+    state,
+    text,
+    finalResponse: response,
+    message_type: messageType,
+    llm_model: model,
+    tokens_in: tokensIn,
+    tokens_out: tokensOut,
+    image,
+  })
+}
 
 // --- Bind IPC Events ---
-ipc.on('action', (data) => {
+ipc.on('action', (data, reply: (payload: Record<string, unknown>) => void) => {
   if (['load_session', 'delete_session'].includes(data.action) && typeof data.sessionId !== 'string')
     return
-  if (data.action === 'new_session' || data.action === 'load_session' || (data.action === 'delete_session' && getSessionId() === data.sessionId)) {
+  const sessionChanged = data.action === 'new_session'
+    || (data.action === 'load_session' && getSessionId() !== data.sessionId)
+    || (data.action === 'delete_session' && getSessionId() === data.sessionId)
+  if (sessionChanged) {
+    sessionRevision++
     assistant.reset()
     resetRecognizer()
     currentInteractionId = null
+    ipc.clearPendingInteractions()
   }
   if (data.action === 'new_session') {
     startNewSession()
-    ipc.broadcast({ state: 'session_loaded', sessionId: getSessionId(), history: [] })
+    ipc.broadcast({ state: 'session_loaded', ...getSessionState() })
     console.log('[🔌] Новая сессия начата по запросу UI/Web')
   }
   else if (data.action === 'commit') {
@@ -47,16 +93,18 @@ ipc.on('action', (data) => {
     const sessions = getSessionsList()
     ipc.broadcast({ state: 'sessions_list', sessions })
   }
+  else if (data.action === 'get_session_state') {
+    reply({ state: 'session_state', ...getSessionState() })
+  }
   else if (data.action === 'load_session') {
     setSessionId(data.sessionId)
-    const history = getSessionHistoryRaw(data.sessionId)
-    ipc.broadcast({ state: 'session_loaded', sessionId: data.sessionId, history })
+    ipc.broadcast({ state: 'session_loaded', ...getSessionState() })
   }
   else if (data.action === 'delete_session') {
     deleteSession(data.sessionId)
     if (getSessionId() === data.sessionId) {
       startNewSession()
-      ipc.broadcast({ state: 'session_loaded', sessionId: getSessionId(), history: [] })
+      ipc.broadcast({ state: 'session_loaded', ...getSessionState() })
     }
     const sessions = getSessionsList()
     ipc.broadcast({ state: 'sessions_list', sessions })
@@ -69,7 +117,7 @@ ipc.on('action', (data) => {
   }
   else if (data.action === 'user_message') {
     if (typeof data.text === 'string' && (data.text.trim() || data.image) && (!data.image || (typeof data.image === 'string' && data.image.startsWith('data:image/'))))
-      void handleUserMessage(data.text, data.image, data.id)
+      void handleUserMessage(data.text, data.image, typeof data.id === 'string' ? data.id : undefined)
   }
   else if (data.action === 'toggle_pause') {
     isPaused = !isPaused
@@ -77,7 +125,7 @@ ipc.on('action', (data) => {
       assistant.reset()
       resetRecognizer()
       if (currentInteractionId) {
-        ipc.broadcastUiState('sleeping', undefined, undefined, undefined, currentInteractionId)
+        ipc.broadcastUiState({ state: 'sleeping', id: currentInteractionId })
         currentInteractionId = null
       }
     }
@@ -125,7 +173,7 @@ assistant.on('speech_partial', (text) => {
     currentInteractionId = Math.random().toString(36).slice(2)
 
   process.stdout.write(`\r[🗣️] Надиктовано (Vosk): ${text}\x1B[K`)
-  ipc.broadcastUiState('listening', text, undefined, undefined, currentInteractionId)
+  ipc.broadcastUiState({ state: 'listening', text, id: currentInteractionId })
 })
 
 assistant.on('speech_final', (text) => {
@@ -133,20 +181,20 @@ assistant.on('speech_final', (text) => {
     currentInteractionId = Math.random().toString(36).slice(2)
 
   process.stdout.write(`\r[🗣️] Надиктовано (Vosk): ${text}\x1B[K`)
-  ipc.broadcastUiState('listening', text, undefined, undefined, currentInteractionId)
+  ipc.broadcastUiState({ state: 'listening', text, id: currentInteractionId })
 })
 
 assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
   // Очищаем внутренний граф Vosk, чтобы он не тянул хвосты фразы в следующий запрос
   resetRecognizer()
 
-  const sessionId = getSessionId()
+  const revision = sessionRevision
   const interactionId = currentInteractionId || crypto.randomUUID()
   currentInteractionId = null
   process.stdout.write('\n')
 
   if (!voskText && !audio.length) {
-    ipc.broadcastUiState('sleeping', undefined, undefined, undefined, interactionId || undefined)
+    ipc.broadcastUiState({ state: 'sleeping', id: interactionId })
     return
   }
 
@@ -158,28 +206,28 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
   let finalCommand = voskText
 
   if (hasStt) {
-    ipc.broadcastUiState('thinking', 'Осмысливаю...', 'Перевожу речь в текст (STT)...', undefined, interactionId || undefined)
+    ipc.broadcastUiState({ state: 'thinking', text: 'Осмысливаю...', action: 'Перевожу речь в текст (STT)...', id: interactionId })
 
     try {
       const sttStart = performance.now()
       const sttText = await transcribeAudio(audio, config)
-      if (sessionId !== getSessionId())
+      if (revision !== sessionRevision)
         return
       sttTime = performance.now() - sttStart
       finalCommand = sttText.trim()
 
       if (!finalCommand) {
         console.log('[⚠️] STT модель вернула пустой текст.\n')
-        ipc.broadcastUiState('sleeping', undefined, undefined, undefined, interactionId || undefined)
+        ipc.broadcastUiState({ state: 'sleeping', id: interactionId })
         return
       }
       console.log(`[⚡] STT распознал: "${finalCommand}"`)
     }
     catch (e) {
-      if (sessionId !== getSessionId())
+      if (revision !== sessionRevision)
         return
       console.error('[Error] STT API:', e)
-      ipc.broadcastUiState('error', 'Ошибка STT', undefined, String(e), interactionId || undefined)
+      finishInteraction(interactionId, 'Ошибка STT', String(e), 'error', 'voice')
       return
     }
   }
@@ -187,7 +235,7 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
     console.log(`[⚡] Тишина. Отправляю запрос: "${voskText}"`)
   }
 
-  ipc.broadcastUiState('thinking', finalCommand, undefined, undefined, interactionId || undefined)
+  ipc.broadcastUiState({ state: 'thinking', text: finalCommand, id: interactionId })
 
   try {
     const history = getHistoryRaw(3).flatMap((item) => {
@@ -200,7 +248,7 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
     })
 
     const llmStart = performance.now()
-    const { text: response, model, tokensIn, tokensOut } = await processCommandWithLLM(finalCommand, history, config)
+    const result = await processCommandWithLLM(finalCommand, history, config)
     llmTime = performance.now() - llmStart
 
     const totalTime = performance.now() - startTime
@@ -210,30 +258,30 @@ assistant.on('silence_detected', async (voskText: string, audio: Buffer) => {
     console.log(`  - LLM: ${llmTime.toFixed(2)} мс`)
     console.log(`  - Итого: ${totalTime.toFixed(2)} мс`)
 
-    console.log('✅ Итоговый ответ:', response, '\n')
-    if (sessionId !== getSessionId())
+    console.log('✅ Итоговый ответ:', result.text, '\n')
+    if (revision !== sessionRevision)
       return
-    const historyId = appendHistory(finalCommand, response, '', 'ok', '{}', 'voice', model, tokensIn, tokensOut)
-    ipc.broadcastUiState('success', finalCommand, undefined, response, interactionId || undefined, 'voice', model, tokensIn, tokensOut, historyId)
+    finishInteraction(interactionId, finalCommand, result.text, 'success', 'voice', result)
   }
   catch (e: any) {
-    if (sessionId !== getSessionId())
+    if (revision !== sessionRevision)
       return
     console.error('❌ Фатальная ошибка при обращении к LLM:', e)
     const errMessage = e instanceof Error ? e.message : String(e)
     const displayMsg = errMessage.includes('fetch')
       ? 'Ошибка сети. Проверьте интернет-соединение или доступность API.'
       : errMessage
-    ipc.broadcastUiState('error', finalCommand, undefined, displayMsg, interactionId || undefined)
+    finishInteraction(interactionId, finalCommand, displayMsg, 'error', 'voice')
   }
 })
 
 async function handleUserMessage(text: string, imageBase64?: string, id?: string) {
-  const interactionId = id || Math.random().toString(36).slice(2)
-  const sessionId = getSessionId()
+  const interactionId = id || crypto.randomUUID()
+  const revision = sessionRevision
   const messageType = imageBase64 ? 'user_image' : 'user_text'
+  const request = text || 'Изображение'
 
-  let content: string | import('./types').ChatMessageContentPart[] = text
+  let content: string | ChatMessageContentPart[] = text
   if (imageBase64) {
     content = [
       { type: 'text', text: text || 'Что на картинке?' },
@@ -241,7 +289,7 @@ async function handleUserMessage(text: string, imageBase64?: string, id?: string
     ]
   }
 
-  ipc.broadcastUiState('thinking', text || 'Изображение', undefined, undefined, interactionId, messageType)
+  ipc.broadcastUiState({ state: 'thinking', text: request, id: interactionId, message_type: messageType, image: imageBase64 })
 
   try {
     const history = getHistoryRaw(3).flatMap((item) => {
@@ -259,20 +307,19 @@ async function handleUserMessage(text: string, imageBase64?: string, id?: string
       return msgs
     })
 
-    const { text: response, model, tokensIn, tokensOut } = await processCommandWithLLM(content, history, config)
+    const result = await processCommandWithLLM(content, history, config)
 
-    console.log('✅ Итоговый ответ (User UI):', response, '\n')
-    if (sessionId !== getSessionId())
+    console.log('✅ Итоговый ответ (User UI):', result.text, '\n')
+    if (revision !== sessionRevision)
       return
-    const historyId = appendHistory(text || 'Изображение', response, '', 'ok', '{}', messageType, model, tokensIn, tokensOut, imageBase64)
-    ipc.broadcastUiState('success', text || 'Изображение', undefined, response, interactionId, messageType, model, tokensIn, tokensOut, historyId)
+    finishInteraction(interactionId, request, result.text, 'success', messageType, result, imageBase64)
   }
   catch (e: any) {
-    if (sessionId !== getSessionId())
+    if (revision !== sessionRevision)
       return
     console.error('❌ Ошибка при обращении к LLM (User UI):', e)
     const errMessage = e instanceof Error ? e.message : String(e)
-    ipc.broadcastUiState('error', text || 'Изображение', undefined, errMessage, interactionId, messageType)
+    finishInteraction(interactionId, request, errMessage, 'error', messageType, undefined, imageBase64)
   }
 }
 

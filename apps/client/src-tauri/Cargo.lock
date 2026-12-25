@@ -87,6 +87,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-log",
  "webkit2gtk",
+ "windows",
 ]
 
 [[package]]

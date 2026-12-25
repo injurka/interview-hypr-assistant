@@ -45,6 +45,7 @@ export interface UIPayload {
   llm_model?: string | null
   tokens_in?: number | null
   tokens_out?: number | null
+  image?: string
 }
 
 export type MessageRole = 'system' | 'user' | 'assistant'

@@ -10,6 +10,8 @@ test('local web core: chat, history, pause, WAV and session isolation', async ()
   let wav = Buffer.alloc(0)
   let replies = 0
   const gate = Promise.withResolvers<void>()
+  const offlineReply = Promise.withResolvers<void>()
+  const offlineError = Promise.withResolvers<void>()
   const mock = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -22,8 +24,15 @@ test('local web core: chat, history, pause, WAV and session isolation', async ()
       if (!req.url.endsWith('/v1/chat/completions'))
         return new Response(null, { status: 404 })
       const body = await req.json() as { messages: { content: string }[] }
-      if (body.messages.at(-1)?.content === 'slow')
+      const text = body.messages.at(-1)?.content
+      if (text === 'slow')
         await gate.promise
+      if (text === 'complete offline')
+        await offlineReply.promise
+      if (text === 'fail offline') {
+        await offlineError.promise
+        return new Response(null, { status: 503 })
+      }
       replies++
       return Response.json({ choices: [{ message: { content: 'ok' } }] })
     },
@@ -35,22 +44,32 @@ test('local web core: chat, history, pause, WAV and session isolation', async ()
     llm: { provider: 'ollama', model: 'test', apiUrl, apiKey: 'secret' },
     stt: { provider: 'whisper.cpp', apiUrl: `${apiUrl}/inference` },
   }))
-  const core = Bun.spawn([process.execPath, 'src/index.ts'], { cwd, stdout: 'pipe', stderr: 'inherit' })
+  const startCore = () => Bun.spawn([process.execPath, 'src/index.ts'], { cwd, stdout: 'pipe', stderr: 'inherit' })
+  let core = startCore()
   let ws: WebSocket | undefined
   try {
     const ready = await core.stdout.getReader().read()
     expect(new TextDecoder().decode(ready.value)).toContain('Web UI')
     const url = 'http://127.0.0.1:8765'
     expect((await fetch(url, { headers: { Origin: 'https://example.org' } })).status).toBe(403)
-    const socket = new WebSocket(url.replace('http:', 'ws:'))
-    ws = socket
-    await new Promise<void>((resolve, reject) => {
-      socket.onopen = () => resolve()
-      socket.onerror = reject
-    })
     const events: any[] = []
-    socket.onmessage = event => events.push(JSON.parse(event.data))
-    const send = (action: string, extra = {}) => socket.send(JSON.stringify({ action, ...extra }))
+    async function connect() {
+      const socket = new WebSocket(url.replace('http:', 'ws:'))
+      ws = socket
+      socket.onmessage = event => events.push(JSON.parse(event.data))
+      await new Promise<void>((resolve, reject) => {
+        socket.onopen = () => resolve()
+        socket.onerror = reject
+      })
+    }
+    async function disconnect() {
+      const socket = ws!
+      await new Promise<void>((resolve) => {
+        socket.onclose = () => resolve()
+        socket.close()
+      })
+    }
+    const send = (action: string, extra = {}) => ws!.send(JSON.stringify({ action, ...extra }))
     async function next(state: string) {
       for (let i = 0; i < 100; i++) {
         const index = events.findIndex(e => e.state === state)
@@ -60,6 +79,16 @@ test('local web core: chat, history, pause, WAV and session isolation', async ()
       }
       throw new Error(`Missing ${state}: ${JSON.stringify(events)}`)
     }
+    async function getSessionState(minimumHistorySize = 0) {
+      for (let i = 0; i < 50; i++) {
+        send('get_session_state')
+        const snapshot = await next('session_state')
+        if (snapshot.history.length >= minimumHistorySize)
+          return snapshot
+      }
+      throw new Error('Missing completed interactions')
+    }
+    await connect()
     send('get_config')
     expect(JSON.stringify(await next('config_state'))).not.toContain('secret')
     expect((await next('paused_state')).isPaused).toBe(false)
@@ -72,17 +101,18 @@ test('local web core: chat, history, pause, WAV and session isolation', async ()
     expect((await next('sessions_list')).sessions).toEqual([])
     send('toggle_pause')
     expect((await next('paused_state')).isPaused).toBe(true)
-    socket.send(new Uint8Array(32000))
+    ws!.send(new Uint8Array(32000))
     send('toggle_pause')
     expect((await next('paused_state')).isPaused).toBe(false)
-    socket.send(new Uint8Array(16000))
+    ws!.send(new Uint8Array(16000))
     expect((await next('success')).text).toBe('voice input')
     expect(wav.length).toBe(16044)
     expect(wav.readUInt32LE(24)).toBe(16000)
     expect(wav.toString('ascii', 0, 4)).toBe('RIFF')
     send('user_message', { text: 'slow' })
     send('new_session')
-    expect((await next('session_loaded')).history).toEqual([])
+    const activeSession = await next('session_loaded')
+    expect(activeSession.history).toEqual([])
     gate.resolve()
     for (let i = 0; i < 100; i++) {
       if (replies >= 3)
@@ -94,9 +124,43 @@ test('local web core: chat, history, pause, WAV and session isolation', async ()
     send('get_sessions')
     expect((await next('sessions_list')).sessions).toMatchObject([{ session_id: 'default', count: 1 }])
     expect(events.some(e => e.state === 'success')).toBe(false)
+
+    events.length = 0
+    send('user_message', { id: 'offline-success', text: 'complete offline' })
+    expect((await next('thinking')).id).toBe('offline-success')
+    await disconnect()
+    await connect()
+    expect(await getSessionState()).toMatchObject({
+      sessionId: activeSession.sessionId,
+      history: [],
+      pending: [{ id: 'offline-success', state: 'thinking' }],
+    })
+
+    send('user_message', { id: 'offline-error', text: 'fail offline' })
+    expect((await next('thinking')).id).toBe('offline-error')
+    await disconnect()
+    offlineReply.resolve()
+    offlineError.resolve()
+    await connect()
+    const recovered = await getSessionState(2)
+    expect(recovered.pending).toEqual([])
+    expect(recovered.history).toEqual(expect.arrayContaining([
+      expect.objectContaining({ interaction_id: 'offline-success', status: 'ok', assistant_response: 'ok' }),
+      expect.objectContaining({ interaction_id: 'offline-error', status: 'error', assistant_response: expect.stringContaining('503') }),
+    ]))
+
+    await disconnect()
+    core.kill()
+    await core.exited
+    core = startCore()
+    expect(new TextDecoder().decode((await core.stdout.getReader().read()).value)).toContain('Web UI')
+    await connect()
+    expect(await getSessionState()).toMatchObject({ sessionId: activeSession.sessionId, history: recovered.history, pending: [] })
   }
   finally {
     gate.resolve()
+    offlineReply.resolve()
+    offlineError.resolve()
     ws?.close()
     core.kill()
     await core.exited

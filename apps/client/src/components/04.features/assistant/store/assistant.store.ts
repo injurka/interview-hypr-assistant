@@ -26,6 +26,7 @@ export interface Interaction {
   response?: string
   state: UIState
   action?: string
+  interrupted?: boolean
   timestamp: number
   message_type?: 'voice' | 'user_text' | 'user_file' | 'user_image'
   llm_model?: string | null
@@ -45,10 +46,13 @@ interface SessionListPayload {
   sessions: SessionMeta[]
 }
 
-interface SessionLoadedPayload {
-  state: 'session_loaded'
+interface SessionStatePayload {
+  state: 'session_loaded' | 'session_state'
+  sessionId: string
+  pending: UIPayload[]
   history: {
     id: number
+    interaction_id?: string | null
     user_input: string
     assistant_response: string
     status: string
@@ -86,6 +90,7 @@ export const useAssistantStore = defineStore('assistant', () => {
 
   let ws: WebSocket | null = null
   let reconnectTimeout: ReturnType<typeof setTimeout> | null = null
+  let sessionId: string | null = null
 
   const browserAudio = ref(false)
   const audio = useBrowserAudio((data) => {
@@ -97,15 +102,21 @@ export const useAssistantStore = defineStore('assistant', () => {
     if (ws && ws.readyState !== WebSocket.CLOSED)
       return
 
-    ws = new WebSocket('ws://127.0.0.1:8765')
+    const socket = new WebSocket('ws://127.0.0.1:8765')
+    ws = socket
 
-    ws.onopen = () => {
-      isConnected.value = true
+    socket.onopen = () => {
+      if (ws !== socket)
+        return
       console.log('WS Connected')
       fetchConfig()
+      sendCommand('get_session_state')
     }
 
-    ws.onclose = () => {
+    socket.onclose = () => {
+      if (ws !== socket)
+        return
+      ws = null
       isConnected.value = false
       audio.stop()
       console.log('WS Disconnected, retrying...')
@@ -114,7 +125,9 @@ export const useAssistantStore = defineStore('assistant', () => {
       reconnectTimeout = setTimeout(connect, 2000)
     }
 
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
+      if (ws !== socket)
+        return
       try {
         const payload = JSON.parse(event.data)
         handlePayload(payload)
@@ -137,7 +150,42 @@ export const useAssistantStore = defineStore('assistant', () => {
       clearTimeout(reconnectTimeout)
   }
 
-  function handlePayload(payload: UIPayload | SessionListPayload | SessionLoadedPayload | PausedStatePayload | ConfigStatePayload) {
+  function restoreSession(payload: SessionStatePayload) {
+    const previous = payload.state === 'session_state' && sessionId === payload.sessionId ? interactions.value : []
+    sessionId = payload.sessionId
+    currentInteraction.value = null
+    interactions.value = payload.history.map(h => ({
+      historyId: h.id.toString(),
+      id: h.interaction_id || h.id.toString(),
+      request: h.user_input,
+      response: h.assistant_response,
+      state: h.status === 'ok' ? 'success' : 'error',
+      timestamp: new Date(`${h.timestamp.replace(' ', 'T')}Z`).getTime(),
+      message_type: h.message_type,
+      llm_model: h.llm_model,
+      tokens_in: h.tokens_in,
+      tokens_out: h.tokens_out,
+      image: h.image || undefined,
+    }))
+    for (const pending of payload.pending ?? []) {
+      updateInteraction(pending)
+    }
+
+    const knownIds = new Set(interactions.value.map(item => item.id))
+    for (const item of previous) {
+      const isManualRequest = item.message_type === 'user_text' || item.message_type === 'user_image'
+      if (isManualRequest && (item.state === 'thinking' || item.interrupted) && !knownIds.has(item.id)) {
+        interactions.value.push({
+          ...item,
+          state: 'error',
+          interrupted: true,
+          response: 'Не удалось восстановить статус запроса. Его можно отправить повторно.',
+        })
+      }
+    }
+  }
+
+  function handlePayload(payload: UIPayload | SessionListPayload | SessionStatePayload | PausedStatePayload | ConfigStatePayload) {
     if (payload.state === 'paused_state') {
       if (isPaused.value !== payload.isPaused)
         audio.reset()
@@ -157,27 +205,19 @@ export const useAssistantStore = defineStore('assistant', () => {
       return
     }
 
-    if (payload.state === 'session_loaded') {
-      audio.reset()
-      interactions.value = payload.history.map(h => ({
-        historyId: h.id.toString(),
-        id: h.id.toString(),
-        request: h.user_input,
-        response: h.assistant_response,
-        state: h.status === 'ok' ? 'success' : 'error',
-        timestamp: new Date(`${h.timestamp.replace(' ', 'T')}Z`).getTime(),
-        message_type: h.message_type,
-        llm_model: h.llm_model,
-        tokens_in: h.tokens_in,
-        tokens_out: h.tokens_out,
-        image: h.image || undefined,
-      }))
-      currentInteraction.value = null
+    if (payload.state === 'session_loaded' || payload.state === 'session_state') {
+      if (payload.state === 'session_loaded')
+        audio.reset()
+      restoreSession(payload)
+      if (payload.state === 'session_state')
+        isConnected.value = true
       return
     }
 
-    const standardPayload = payload as UIPayload
+    updateInteraction(payload as UIPayload)
+  }
 
+  function updateInteraction(standardPayload: UIPayload) {
     if (standardPayload.state === 'sleeping') {
       const targetId = standardPayload.id || currentInteraction.value?.id
       if (targetId) {
@@ -218,8 +258,7 @@ export const useAssistantStore = defineStore('assistant', () => {
       if (standardPayload.text)
         targetInteraction.request = standardPayload.text
       targetInteraction.state = standardPayload.state
-      if (standardPayload.action)
-        targetInteraction.action = standardPayload.action
+      targetInteraction.action = standardPayload.action
       if (standardPayload.finalResponse)
         targetInteraction.response = standardPayload.finalResponse
       if (standardPayload.message_type)
@@ -249,14 +288,13 @@ export const useAssistantStore = defineStore('assistant', () => {
   }
 
   function sendCommand(action: string, extra: Record<string, any> = {}) {
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ action, ...extra }))
-    }
+    if (!ws || ws.readyState !== WebSocket.OPEN)
+      return false
+    ws.send(JSON.stringify({ action, ...extra }))
+    return true
   }
 
   function startNewSession() {
-    interactions.value = []
-    currentInteraction.value = null
     sendCommand('new_session')
   }
 
@@ -297,6 +335,8 @@ export const useAssistantStore = defineStore('assistant', () => {
 
   function sendUserMessage(text: string, image?: string) {
     const id = Math.random().toString(36).slice(2)
+    if (!isConnected.value || !sendCommand('user_message', { text, image, id }))
+      return false
     interactions.value.push({
       id,
       request: text || 'Изображение',
@@ -305,7 +345,15 @@ export const useAssistantStore = defineStore('assistant', () => {
       message_type: image ? 'user_image' : 'user_text',
       image,
     })
-    sendCommand('user_message', { text, image, id })
+    return true
+  }
+
+  function retryInteraction(item: Interaction) {
+    if (!item.interrupted)
+      return
+    const text = item.image && item.request === 'Изображение' ? '' : item.request
+    if (sendUserMessage(text, item.image))
+      removeInteraction(item.id)
   }
 
   function fetchConfig() {
@@ -339,6 +387,7 @@ export const useAssistantStore = defineStore('assistant', () => {
     togglePause,
     deleteSession,
     sendUserMessage,
+    retryInteraction,
     fetchConfig,
     updateConfig,
   }

@@ -1,5 +1,5 @@
 import type { ServerWebSocket, Socket } from 'bun'
-import type { UIPayload, UIState } from '../types'
+import type { UIPayload } from '../types'
 import { EventEmitter } from 'node:events'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +17,7 @@ type ClientRef = Record<string, any> & {
 
 export class IPCServer extends EventEmitter {
   private clients: IPCClient[] = []
+  private pendingInteractions = new Map<string, UIPayload>()
 
   constructor(private uiMode: 'native' | 'external' = 'native') {
     super()
@@ -115,7 +116,7 @@ export class IPCServer extends EventEmitter {
             }
             const data = JSON.parse(message.toString())
             if (data.action) {
-              this.emit('action', data)
+              this.emit('action', data, (reply: Record<string, unknown>) => ws.send(JSON.stringify(reply)))
             }
           }
           catch (e) {
@@ -128,31 +129,25 @@ export class IPCServer extends EventEmitter {
     console.log(`[🔌] IPC Сервер запущен (External). Web UI доступен по адресу: http://127.0.0.1:${WS_PORT}`)
   }
 
-  public broadcastUiState(
-    state: UIState,
-    text?: string,
-    action?: string,
-    finalResponse?: string,
-    id?: string,
-    message_type?: 'voice' | 'user_text' | 'user_file' | 'user_image',
-    llm_model?: string | null,
-    tokens_in?: number | null,
-    tokens_out?: number | null,
-    historyId?: string,
-  ) {
-    const payload: UIPayload = {
-      id,
-      historyId,
-      state,
-      text,
-      action,
-      finalResponse,
-      message_type,
-      llm_model,
-      tokens_in,
-      tokens_out,
+  public broadcastUiState(payload: UIPayload) {
+    const { id, state } = payload
+    if (id) {
+      if (state === 'listening' || state === 'thinking' || state === 'executing') {
+        this.pendingInteractions.set(id, payload)
+      }
+      else {
+        this.pendingInteractions.delete(id)
+      }
     }
     this.broadcast(payload)
+  }
+
+  public getPendingInteractions() {
+    return [...this.pendingInteractions.values()]
+  }
+
+  public clearPendingInteractions() {
+    this.pendingInteractions.clear()
   }
 
   public broadcast(payload: Record<string, any>) {

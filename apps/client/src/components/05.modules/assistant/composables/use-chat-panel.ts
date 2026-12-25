@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { extractImageFromClipboard } from '../lib/clipboard'
 
-export function useChatPanel(sendCallback: (text: string, image?: string) => void) {
+export function useChatPanel(sendCallback: (text: string, image?: string) => boolean) {
   const isChatPanelOpen = ref(false)
   const chatMessage = ref('')
   const chatImage = ref<string | null>(null)
@@ -40,9 +40,10 @@ export function useChatPanel(sendCallback: (text: string, image?: string) => voi
   function sendChat() {
     if (!chatMessage.value.trim() && !chatImage.value)
       return
-    sendCallback(chatMessage.value, chatImage.value || undefined)
-    chatMessage.value = ''
-    chatImage.value = null
+    if (sendCallback(chatMessage.value, chatImage.value || undefined)) {
+      chatMessage.value = ''
+      chatImage.value = null
+    }
   }
 
   return {

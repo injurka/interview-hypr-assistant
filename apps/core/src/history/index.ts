@@ -53,6 +53,13 @@ catch {
   // Column might already exist
 }
 
+try {
+  db.run(`ALTER TABLE history ADD COLUMN interaction_id TEXT`)
+}
+catch {
+  // Column might already exist
+}
+
 db.run(`
   CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,18 +74,28 @@ db.run(`
     llm_model TEXT,
     tokens_in INTEGER,
     tokens_out INTEGER,
-    image TEXT
+    image TEXT,
+    interaction_id TEXT
   )
 `)
 
-let currentSessionId = 'default'
+db.run(`
+  CREATE TABLE IF NOT EXISTS active_session (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    session_id TEXT NOT NULL
+  )
+`)
+
+let currentSessionId = db.query<{ session_id: string }, []>(
+  'SELECT session_id FROM active_session WHERE singleton = 1',
+).get()?.session_id ?? 'default'
 
 export function getSessionId() {
   return currentSessionId
 }
 
 export function startNewSession() {
-  currentSessionId = Date.now().toString()
+  setSessionId(Date.now().toString())
 }
 
 export function appendHistory(
@@ -92,10 +109,11 @@ export function appendHistory(
   tokensIn: number | null = null,
   tokensOut: number | null = null,
   image: string | null = null,
+  interactionId: string | null = null,
 ): string {
   const insert = db.prepare(`
-    INSERT INTO history (session_id, user_input, assistant_response, command_executed, status, context, message_type, llm_model, tokens_in, tokens_out, image) 
-    VALUES ($session_id, $user, $assistant, $command, $status, $context, $message_type, $llm_model, $tokens_in, $tokens_out, $image)
+    INSERT INTO history (session_id, user_input, assistant_response, command_executed, status, context, message_type, llm_model, tokens_in, tokens_out, image, interaction_id)
+    VALUES ($session_id, $user, $assistant, $command, $status, $context, $message_type, $llm_model, $tokens_in, $tokens_out, $image, $interaction_id)
   `)
   const result = insert.run({
     $session_id: currentSessionId,
@@ -109,6 +127,7 @@ export function appendHistory(
     $tokens_in: tokensIn,
     $tokens_out: tokensOut,
     $image: image,
+    $interaction_id: interactionId,
   })
   return String(result.lastInsertRowid)
 }
@@ -142,11 +161,12 @@ export interface HistoryRecord {
   tokens_in: number | null
   tokens_out: number | null
   image: string | null
+  interaction_id: string | null
 }
 
 export function getHistoryRaw(limit = 3): HistoryRecord[] {
   try {
-    const query = db.prepare(`SELECT * FROM history WHERE session_id = $session_id ORDER BY id DESC LIMIT ${limit}`)
+    const query = db.prepare(`SELECT * FROM history WHERE session_id = $session_id AND status = 'ok' ORDER BY id DESC LIMIT ${limit}`)
     return query.all({ $session_id: currentSessionId }).reverse() as HistoryRecord[]
   }
   catch {
@@ -172,6 +192,13 @@ export function getSessionsList(): SessionMeta[] {
 }
 
 export function setSessionId(id: string) {
+  if (currentSessionId === id)
+    return
+
+  db.run(`
+    INSERT INTO active_session (singleton, session_id) VALUES (1, ?)
+    ON CONFLICT (singleton) DO UPDATE SET session_id = excluded.session_id
+  `, [id])
   currentSessionId = id
 }
 

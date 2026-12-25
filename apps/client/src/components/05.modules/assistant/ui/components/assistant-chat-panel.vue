@@ -13,7 +13,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:isOpen', value: boolean): void
-  (e: 'send', text: string, image?: string): void
 }>()
 
 const store = useAssistantStore()
@@ -25,15 +24,14 @@ const {
   toggleChatPanel,
   handleFileUpload,
   sendChat,
-} = useChatPanel((text, image) => {
-  emit('send', text, image)
-})
+} = useChatPanel(store.sendUserMessage)
 
 watch(() => props.isOpen, (val) => {
   isChatPanelOpen.value = val
 })
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
+const chatToggle = ref<HTMLElement | null>(null)
 
 const MAX_TEXTAREA_HEIGHT = 200
 
@@ -47,7 +45,14 @@ function autoResize() {
   el.style.overflowY = el.scrollHeight > MAX_TEXTAREA_HEIGHT ? 'auto' : 'hidden'
 }
 
+watch(chatMessage, autoResize, { flush: 'post' })
+
 function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && !e.isComposing) {
+    e.preventDefault()
+    void closeChatPanel()
+    return
+  }
   if (e.key === 'Enter') {
     if (e.ctrlKey && store.isConnected) {
       // Ctrl+Enter → отправить
@@ -56,6 +61,12 @@ function handleKeydown(e: KeyboardEvent) {
     }
     // Enter / Shift+Enter → перенос строки (дефолтное поведение textarea)
   }
+}
+
+async function closeChatPanel() {
+  isChatPanelOpen.value = false
+  await nextTick()
+  chatToggle.value?.querySelector('button')?.focus()
 }
 
 watch(isChatPanelOpen, async (val) => {
@@ -99,9 +110,8 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
 </script>
 
 <template>
-  <div>
-    <!-- Floating Chat Panel -->
-    <transition name="slide-up">
+  <div class="chat-composer">
+    <transition name="composer">
       <div v-if="isChatPanelOpen" class="central-chat-container">
         <div class="chat-hub-panel">
           <div class="chat-actions-left">
@@ -118,27 +128,46 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
               ref="textareaRef"
               v-model="chatMessage"
               placeholder="Спросите о чем угодно..."
+              aria-label="Вопрос"
               rows="1"
               class="chat-textarea"
               @keydown="handleKeydown"
-              @input="autoResize"
             />
           </div>
 
           <div class="chat-actions-right">
-            <KitBtn class="chat-icon-btn" color="primary" variant="text" icon="mdi:send" :disabled="!store.isConnected" @click="sendChat" />
+            <KitBtn
+              class="chat-icon-btn"
+              color="primary"
+              variant="text"
+              icon="mdi:send"
+              aria-label="Отправить"
+              title="Отправить (Ctrl+Enter)"
+              :disabled="!store.isConnected || (!chatMessage.trim() && !chatImage)"
+              @click="sendChat"
+            />
+            <KitBtn
+              class="chat-icon-btn"
+              color="secondary"
+              variant="text"
+              icon="mdi:chevron-down"
+              aria-label="Свернуть поле ввода"
+              title="Свернуть (Esc)"
+              @click="closeChatPanel"
+            />
           </div>
         </div>
       </div>
     </transition>
 
-    <!-- Floating Toggle Button -->
-    <div class="chat-fab-container">
+    <div v-if="!isChatPanelOpen" ref="chatToggle" class="chat-fab-container">
       <KitBtn
         color="secondary"
         size="lg"
         icon="mdi:chat"
         class="chat-fab"
+        aria-label="Открыть поле ввода"
+        title="Открыть поле ввода (Shift+C)"
         @click="toggleChatPanel"
       />
     </div>
@@ -146,6 +175,10 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
 </template>
 
 <style scoped lang="scss">
+.chat-composer {
+  flex-shrink: 0;
+}
+
 .chat-fab-container {
   position: fixed;
   bottom: 2rem;
@@ -160,13 +193,9 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
 }
 
 .central-chat-container {
-  position: fixed;
-  bottom: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1000;
-  width: 90%;
-  max-width: 800px;
+  width: min(800px, 100% - 1rem);
+  margin: 0 auto;
+  padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom));
 }
 
 .chat-hub-panel {
@@ -200,6 +229,7 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
 
 .chat-input-core {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -251,14 +281,11 @@ useEventListener(window, 'paste', (e: ClipboardEvent) => {
   }
 }
 
-.slide-up-enter-active,
-.slide-up-leave-active {
-  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+.composer-enter-active {
+  transition: opacity 0.2s ease-out;
 }
 
-.slide-up-enter-from,
-.slide-up-leave-to {
+.composer-enter-from {
   opacity: 0;
-  transform: translate(-50%, 20px);
 }
 </style>

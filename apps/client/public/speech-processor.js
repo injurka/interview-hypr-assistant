@@ -6,12 +6,17 @@ class SpeechProcessor extends AudioWorkletProcessor {
     this.reset()
     this.port.onmessage = ({ data }) => {
       if (data === 'commit') this.flush()
+      else if (data instanceof ArrayBuffer) {
+        this.lastPcmFrame = currentFrame
+        this.append(new Int16Array(data), 32768)
+      }
       else this.reset()
     }
   }
 
   reset() {
     this.length = this.voiced = this.quiet = 0
+    this.lastPcmFrame = undefined
   }
 
   flush() {
@@ -24,10 +29,17 @@ class SpeechProcessor extends AudioWorkletProcessor {
 
   process(inputs) {
     const input = inputs[0]?.[0]
-    if (!input) return true
+    if (input) this.append(input, 1)
+    // WASAPI can stop delivering packets as soon as the output device goes idle.
+    else if (this.lastPcmFrame !== undefined && this.quiet + currentFrame - this.lastPcmFrame >= sampleRate * 1.5) this.flush()
+    return true
+  }
+
+  append(input, scale) {
     if (this.length + input.length > this.samples.length) this.flush()
     let power = 0
-    for (const value of input) {
+    for (const sample of input) {
+      const value = sample / scale
       power += value * value
       this.samples[this.length++] = Math.max(-32768, Math.min(32767, value * 32768))
     }
@@ -43,7 +55,6 @@ class SpeechProcessor extends AudioWorkletProcessor {
       this.samples.copyWithin(0, this.length - 4800, this.length)
       this.length = 4800
     }
-    return true
   }
 }
 registerProcessor('speech', SpeechProcessor)

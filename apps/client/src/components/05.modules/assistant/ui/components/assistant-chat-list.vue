@@ -7,7 +7,6 @@ import { useInteractionsList } from '../../composables/use-interactions'
 
 const props = defineProps<{
   showFeedback: (icon: string, text: string) => void
-  isChatPanelOpen?: boolean
 }>()
 
 const store = useAssistantStore()
@@ -24,7 +23,7 @@ const {
 </script>
 
 <template>
-  <div class="logs-container" :class="{ 'has-chat-panel': isChatPanelOpen }">
+  <div class="logs-container">
     <div v-if="interactions.length === 0" class="empty-state">
       <div class="empty-icon">
         🎧
@@ -40,6 +39,7 @@ const {
             v-if="item.state === 'listening' || item.state === 'thinking'"
             class="status-dot"
             :class="item.state"
+            :title="item.action || (item.state === 'listening' ? 'Распознавание речи' : 'Генерация ответа')"
             @click="handleDotClick(item)"
           />
           <span v-else-if="item.state === 'success'" class="status-icon success">✓</span>
@@ -92,6 +92,16 @@ const {
       <div v-show="!collapsedItems.has(item.id)" v-if="item.response || item.state === 'error'" class="response-line">
         <div v-if="item.state === 'error'" class="error-text">
           ❌ {{ item.response }}
+          <KitBtn
+            v-if="item.interrupted"
+            color="secondary"
+            variant="outlined"
+            size="sm"
+            :disabled="!store.isConnected"
+            @click="store.retryInteraction(item)"
+          >
+            Повторить
+          </KitBtn>
         </div>
         <div v-else class="reply-content">
           <MarkdownContent :content="item.response || ''" />
@@ -118,11 +128,6 @@ const {
   flex-direction: column;
   gap: 2rem;
   padding: 2rem 0;
-  transition: padding-bottom 0.3s;
-
-  &.has-chat-panel {
-    padding-bottom: 120px;
-  }
 }
 
 .empty-state {
@@ -274,6 +279,10 @@ const {
   color: var(--fg-error-color);
   font-size: 0.95rem;
   font-weight: 500;
+
+  .kit-btn {
+    margin-inline-start: 0.5rem;
+  }
 }
 
 @keyframes status-dot-blink {
