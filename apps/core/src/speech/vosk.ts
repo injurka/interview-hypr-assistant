@@ -1,8 +1,11 @@
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { dlopen, FFIType } from 'bun:ffi'
+import { config } from '../config'
 
 export const SAMPLE_RATE = 16000
-const MODEL_PATH = join(import.meta.dir, '../../../resources/models/vosk')
+const MODEL_PATH = config.voskModelPath
+  ? resolve(config.voskModelPath)
+  : join(import.meta.dir, '../../../resources/models/vosk')
 const LIBVOSK_PATH = join(import.meta.dir, '../../../resources/libvosk.so')
 
 console.log('⚙️ Подключение libvosk.so через Bun FFI...')

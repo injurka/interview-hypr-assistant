@@ -11,6 +11,7 @@
   ],
   "scripts": {
     "start": "bun run --cwd apps/client build && bun run --cwd apps/core start",
+    "desktop": "bun run --cwd apps/client tauri:dev",
     "dev": "bun run --filter='./apps/core' --filter='./apps/client' dev",
     "lint": "bun run --filter='./apps/core' --filter='./apps/client' lint",
     "typecheck": "bun run --filter='./apps/core' --filter='./apps/client' typecheck",

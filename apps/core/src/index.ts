@@ -279,7 +279,7 @@ async function handleUserMessage(text: string, imageBase64?: string, id?: string
 // --- Start Application ---
 ipc.start()
 if (audioSource !== 'none')
-  startLocalWhisper(config.stt)
+  void startLocalWhisper(config.stt)
 
 async function startListening() {
   const { startMic } = await import('./speech/mic')

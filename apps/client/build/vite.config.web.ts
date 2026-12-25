@@ -54,6 +54,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
+    strictPort: true,
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:4446',
@@ -68,19 +69,15 @@ export default defineConfig({
     outDir: resolve(__dirname, '../dist'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 800,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            // 1. Ядро Vue (всегда нужно сразу)
-            if (/[\\/]node_modules[\\/](?:vue|vue-router|pinia|@vueuse)[\\/]/.test(id)) {
-              return 'vendor-core'
-            }
+    rolldownOptions: {
+      onLog(level, log, handler) {
+        // VueUse ships misplaced PURE annotations in this file (vueuse/vueuse#5387).
+        if (level === 'warn' && log.code === 'INVALID_ANNOTATION'
+          && log.message.replaceAll('\\', '/').includes('/node_modules/@vueuse/core/dist/index.js"')) {
+          return
+        }
 
-            // Все остальное
-            return 'vendor-others'
-          }
-        },
+        handler(level, log)
       },
     },
   },

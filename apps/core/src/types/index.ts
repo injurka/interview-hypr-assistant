@@ -13,10 +13,13 @@ export interface SttConfig {
   apiKey: string
   apiUrl: string
   model: string
+  binaryPath?: string
+  modelPath?: string
 }
 
 export interface Config {
   audioSource?: 'browser' | 'system' | 'none'
+  voskModelPath?: string
   uiMode?: 'native' | 'external'
   llm: LlmConfig
   stt?: SttConfig
