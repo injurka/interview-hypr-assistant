@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import { isTauri } from '@tauri-apps/api/core'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { KitBtn, KitDropdown } from '~/components/01.kit'
 import { useAssistantStore } from '~/components/04.features/assistant/store/assistant.store'
+import AssistantWindowControls from './assistant-window-controls.vue'
 
 const emit = defineEmits<{
   (e: 'openHotkeys'): void
@@ -13,6 +15,7 @@ const emit = defineEmits<{
 
 const store = useAssistantStore()
 const { isConnected, isPaused, skillsProfile } = storeToRefs(store)
+const hasCustomTitleBar = isTauri() && /Windows|Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
 
 const profileLabels: Record<string, string> = {
   react: 'React Frontend',
@@ -26,10 +29,20 @@ const profileLabels: Record<string, string> = {
 const activeProfileLabel = computed(() => {
   return profileLabels[skillsProfile.value] || skillsProfile.value || 'Frontend Global'
 })
+
+const connectionLabel = computed(() => {
+  if (isPaused.value)
+    return 'Paused'
+  return isConnected.value ? 'Connected' : 'Disconnected'
+})
 </script>
 
 <template>
-  <header class="header">
+  <header
+    class="header"
+    :class="{ 'header--desktop': hasCustomTitleBar }"
+    :data-tauri-drag-region="hasCustomTitleBar ? 'deep' : undefined"
+  >
     <div class="header-left">
       <h1>Assistant Logs</h1>
       <div v-if="isConnected" class="active-profile">
@@ -38,13 +51,18 @@ const activeProfileLabel = computed(() => {
       </div>
     </div>
     <div class="header-actions">
-      <span v-if="store.captureError" role="alert">{{ store.captureError }}</span>
-      <KitBtn v-if="isConnected && store.browserAudio" size="sm" :disabled="store.capturePending" @click="store.toggleCapture">
+      <KitBtn
+        v-if="isConnected && store.browserAudio"
+        class="capture-button"
+        size="sm"
+        :disabled="store.capturePending"
+        @click="store.toggleCapture"
+      >
         {{ store.capturing ? "Остановить звук" : "Захватить звук" }}
       </KitBtn>
-      <div class="status" :class="{ connected: isConnected && !isPaused, paused: isPaused }">
+      <div class="status" :class="{ connected: isConnected && !isPaused, paused: isPaused }" :title="connectionLabel">
         <span class="indicator" />
-        {{ isPaused ? 'Paused' : (isConnected ? 'Connected' : 'Disconnected') }}
+        <span class="status-label">{{ connectionLabel }}</span>
       </div>
 
       <KitDropdown placement="bottom-end" width="180px">
@@ -76,14 +94,19 @@ const activeProfileLabel = computed(() => {
         </button>
       </KitDropdown>
     </div>
+    <AssistantWindowControls v-if="hasCustomTitleBar" />
+    <span v-if="store.captureError" class="capture-error" role="alert" data-tauri-drag-region="false">
+      {{ store.captureError }}
+    </span>
   </header>
 </template>
 
 <style scoped lang="scss">
 .header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.5rem;
   padding: 1rem;
   background: rgba(var(--fg-primary-color-rgb), 0.02);
   border-bottom: 1px solid var(--border-secondary-color);
@@ -92,6 +115,24 @@ const activeProfileLabel = computed(() => {
     margin: 0;
     font-size: 1.25rem;
     font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.header--desktop {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 6px 10px 6px 12px;
+  user-select: none;
+
+  h1 {
+    font-size: 1rem;
+  }
+
+  .header-left,
+  .header-actions {
+    gap: 0.75rem;
   }
 }
 
@@ -103,6 +144,9 @@ const activeProfileLabel = computed(() => {
 
 .active-profile {
   display: flex;
+  min-width: 0;
+  flex-shrink: 0;
+  max-width: 55%;
   align-items: center;
   gap: 0.5rem;
   font-size: 0.85rem;
@@ -114,6 +158,7 @@ const activeProfileLabel = computed(() => {
   .profile-dot {
     width: 6px;
     height: 6px;
+    flex-shrink: 0;
     border-radius: 50%;
     background-color: var(--fg-accent-color);
   }
@@ -121,6 +166,9 @@ const activeProfileLabel = computed(() => {
   .profile-value {
     color: var(--fg-primary-color);
     font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -128,6 +176,39 @@ const activeProfileLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: 1.5rem;
+}
+
+.capture-error {
+  grid-column: 1 / -1;
+  color: var(--fg-error-color);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+@media (max-width: 620px) {
+  .active-profile {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .header--desktop .header-actions {
+    gap: 0.5rem;
+  }
+
+  .capture-button {
+    max-width: 7rem;
+    white-space: normal;
+  }
+
+  .status-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
+  }
 }
 
 .status {
