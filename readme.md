@@ -29,7 +29,17 @@ bun start
 
 ## Десктопное окно
 
-Установите инструменты сборки для своей системы по [инструкции Tauri](https://v2.tauri.app/start/prerequisites/). Из корня репозитория запустите:
+На Linux установите Rust и библиотеки для своей системы по [инструкции Tauri](https://v2.tauri.app/start/prerequisites/#linux).
+
+На Windows x64 установите [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) и выберите пакет **«Разработка классических приложений на C++»** с MSVC и Windows SDK. Затем установите Rust через PowerShell:
+
+```powershell
+winget install --id Rustlang.Rustup -e
+```
+
+Для [Rust на Windows](https://v2.tauri.app/start/prerequisites/#rust) нужен набор инструментов `x86_64-pc-windows-msvc`. После установки полностью закройте и заново откройте Git Bash или PowerShell, затем проверьте `cargo --version`. Если Git Bash по-прежнему не видит `cargo`, проверьте, есть ли каталог `%USERPROFILE%\.cargo\bin` в пользовательском `Path`. Если отсутствует [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), установите его отдельно.
+
+Теперь из корня репозитория можно открыть десктопное окно.
 
 ```sh
 bun run desktop
